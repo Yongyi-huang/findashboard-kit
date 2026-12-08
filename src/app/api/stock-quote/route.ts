@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { spawn } from "child_process";
 import path from "path";
 import nameCodeMap from "./name-code-map.json";
+import { resolvePython } from "@/lib/python";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -46,7 +47,7 @@ async function fetchAkshareStock(
   return new Promise((resolve) => {
     let stdout = "";
     const scriptPath = path.join(process.cwd(), "scripts", "fetch_stock_quote_akshare.py");
-    const py = spawn("python3", [scriptPath, query, date], {
+    const py = spawn(resolvePython(), [scriptPath, query, date], {
       timeout: 15000,
     });
     py.stdout.on("data", (d) => (stdout += d.toString()));
@@ -370,7 +371,7 @@ async function fetchStockQuote(
   try {
     const scriptPath = path.join(process.cwd(), "scripts", "fetch_stock_quote_akshare.py");
     const akResult = await new Promise<string>((resolve, reject) => {
-      const python = spawn("python3", [
+      const python = spawn(resolvePython(), [
         scriptPath,
         code || name,
         targetDate,

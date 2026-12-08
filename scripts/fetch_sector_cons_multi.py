@@ -28,6 +28,7 @@ import sys
 import json
 import datetime
 import signal
+import threading
 
 TARGET_DATE = datetime.date.today().isoformat()
 TIMEOUT_SECONDS = 8
@@ -50,8 +51,13 @@ def _timeout_handler(signum, frame):
     raise TimeoutError("接口调用超时")
 
 
-def with_timeout(func, timeout=TIMEOUT_SECONDS):
-    """限时执行函数，超时返回 None"""
+# Windows 的 Python 没有 SIGALRM（signal 模块不提供该常量），
+# 原来直接用会让 6 个数据源全部抛 AttributeError。
+HAS_SIGALRM = hasattr(signal, "SIGALRM")
+
+
+def _with_timeout_signal(func, timeout):
+    """POSIX：SIGALRM 能真正中断阻塞调用，行为与历史版本一致。"""
     old_handler = signal.signal(signal.SIGALRM, _timeout_handler)
     signal.alarm(timeout)
     try:
@@ -66,6 +72,36 @@ def with_timeout(func, timeout=TIMEOUT_SECONDS):
         return None
     finally:
         signal.signal(signal.SIGALRM, old_handler)
+
+
+def _with_timeout_thread(func, timeout):
+    """Windows：用 daemon 线程兜底。
+
+    线程无法中断已阻塞的调用，超时后线程会继续跑直到自身返回；
+    设 daemon=True 保证主流程退出时不会被它拖住。
+    akshare 的阻塞点都有各自的 socket 超时，最坏情况只是多留一个短命线程。
+    """
+    box = {}
+
+    def _run():
+        try:
+            box["result"] = func()
+        except Exception:
+            box["error"] = True
+
+    worker = threading.Thread(target=_run, daemon=True)
+    worker.start()
+    worker.join(timeout)
+    if worker.is_alive() or box.get("error"):
+        return None
+    return box.get("result")
+
+
+def with_timeout(func, timeout=TIMEOUT_SECONDS):
+    """限时执行函数，超时返回 None"""
+    if HAS_SIGALRM:
+        return _with_timeout_signal(func, timeout)
+    return _with_timeout_thread(func, timeout)
 
 
 # ---------------------------------------------------------------------------

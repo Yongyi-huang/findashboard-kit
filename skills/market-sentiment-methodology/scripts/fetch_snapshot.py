@@ -364,8 +364,140 @@ def is_rate_limited(exc: Exception) -> bool:
     return "RateLimit" in text or "限流" in text or "断开了连接" in text
 
 
+# ------------------------------------------------------------------
+# 逐日累积缓存：晋级率与板块持续天数都靠它
+# ------------------------------------------------------------------
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+LIMIT_CACHE_PATH = os.path.join(ROOT, "data", "limit-cache.json")
+
+
+def load_limit_cache() -> dict[str, dict]:
+    """读逐日缓存。文件不存在或损坏都视为空缓存，不阻断取数。"""
+    if not os.path.exists(LIMIT_CACHE_PATH):
+        return {}
+    try:
+        with open(LIMIT_CACHE_PATH, "r", encoding="utf-8") as f:
+            data = json.load(f)
+        return data if isinstance(data, dict) else {}
+    except (OSError, json.JSONDecodeError):
+        return {}
+
+
+def save_limit_cache(cache: dict[str, dict]) -> None:
+    try:
+        os.makedirs(os.path.dirname(LIMIT_CACHE_PATH), exist_ok=True)
+        with open(LIMIT_CACHE_PATH, "w", encoding="utf-8") as f:
+            json.dump(cache, f, ensure_ascii=False, indent=2, sort_keys=True)
+    except OSError:
+        pass  # 缓存写失败不影响本次取数
+
+
+def update_limit_cache(
+    cache: dict[str, dict],
+    today_key: str,
+    limit_up: dict | None,
+    breadth_final: dict,
+    limit_down: int | None,
+    broken: int | None,
+    turnover: float | None,
+) -> None:
+    """把今天的结构写进缓存。**每天跑一次 fetch_snapshot 就会自动累积历史。**"""
+    entry = cache.get(today_key)
+    if not isinstance(entry, dict):
+        entry = {}
+
+    if limit_up:
+        for field in ("limitUp", "maxBoard", "boardDistribution", "sectorLimitUp"):
+            value = limit_up.get(field)
+            if value is not None:
+                entry[field] = value
+    if limit_down is not None:
+        entry["limitDown"] = limit_down
+    if broken is not None:
+        entry["brokenLimit"] = broken
+    for field in ("advance", "decline", "medianChange"):
+        value = (breadth_final or {}).get(field)
+        if value is not None:
+            entry[field] = value
+    if turnover is not None:
+        entry["turnover"] = turnover
+
+    entry["source"] = "fetch_snapshot"
+    cache[today_key] = entry
+
+
+def prev_board_distribution(cache: dict[str, dict], today_key: str) -> tuple[dict | None, str | None]:
+    """取最近一个早于今天的连板分布。返回 (分布, 间隔天数说明)。"""
+    keys = sorted((k for k in cache if k < today_key), reverse=True)
+    for key in keys:
+        dist = (cache.get(key) or {}).get("boardDistribution")
+        if isinstance(dist, dict) and dist:
+            gap = None
+            try:
+                d_now = datetime.strptime(today_key, "%Y%m%d")
+                d_prev = datetime.strptime(key, "%Y%m%d")
+                days = (d_now - d_prev).days
+                if days > 4:
+                    gap = f"前一交易日缓存距今 {days} 天（中间有未采集的日期），晋级率可能失真"
+            except ValueError:
+                pass
+            return dist, gap
+    return None, None
+
+
+def compute_sector_streaks(
+    cache: dict[str, dict],
+    today_key: str,
+    sector_names: list[str],
+) -> dict[str, int | None]:
+    """板块持续天数：含今天在内，该板块连续多少个交易日涨停家数 > 0。
+
+    今天在缓存里没有 sectorLimitUp 时一律返回 None（表示「无数据」），
+    不返回 0 —— 0 会被当成「今天没涨停」参与主线打分，语义完全不同。
+    """
+    today = cache.get(today_key) or {}
+    if not isinstance(today.get("sectorLimitUp"), dict):
+        return {name: None for name in sector_names}
+
+    keys = sorted((k for k in cache if k <= today_key), reverse=True)
+    result: dict[str, int | None] = {}
+    for name in sector_names:
+        streak = 0
+        for key in keys:
+            dist = (cache.get(key) or {}).get("sectorLimitUp") or {}
+            if dist.get(name, 0) > 0:
+                streak += 1
+            else:
+                break
+        result[name] = streak
+    return result
+
+
+def promo_from_distributions(prev_dist: dict, now_dist: dict) -> dict[str, float | None]:
+    """N进N+1 晋级率 = 今日 (N+1) 板家数 / 昨日 N 板家数。
+
+    连板分布的 key 是 "1"~"5" 与 "6+"，所以只能算到 4进5；
+    5进6 被 "6+" 桶合并，无法还原。
+    """
+
+    def rate(from_key: str, to_key: str) -> float | None:
+        base = sum(v for k, v in prev_dist.items() if k in (from_key, f"{from_key}板"))
+        if base <= 0:
+            return None
+        nxt = sum(v for k, v in now_dist.items() if k in (to_key, f"{to_key}板"))
+        return round(nxt / base, 3)
+
+    return {
+        "promotion2to3": rate("2", "3"),
+        "promotion3to4": rate("3", "4"),
+        "promotion4to5": rate("4", "5"),
+    }
+
+
 def build_snapshot(ak: Any, date: str, history: dict | None) -> tuple[dict, list[str]]:
     missing: list[str] = []
+    limit_cache = load_limit_cache()
     # 东方财富限流计数：连续限流达到阈值才彻底放弃，避免一次失败就丢掉后面所有接口。
     # 实测 spot（stock_zh_a_spot_em）最易限流——它一次拉全市场 5000+ 股。
     em_state = {"consecutive": 0, "blocked": False}
@@ -467,18 +599,43 @@ def build_snapshot(ak: Any, date: str, history: dict | None) -> tuple[dict, list
     if turnover is None:
         missing.append("volume.turnover（指数与快照均无成交额）")
 
-    # 晋级率：需要前一交易日连板分布
-    promotion = None
-    if history and history.get("prevBoardDistribution") and limit_up:
+    # 晋级率：优先用 history.prevBoardDistribution，回退到逐日缓存里的前一交易日
+    promos: dict[str, float | None] = {
+        "promotion2to3": None,
+        "promotion3to4": None,
+        "promotion4to5": None,
+    }
+    prev_dist = None
+    if history and history.get("prevBoardDistribution"):
         prev_dist = history["prevBoardDistribution"]
-        prev_two = sum(v for k, v in prev_dist.items() if k in ("2", "2板"))
-        now_three = sum(v for k, v in limit_up["boardDistribution"].items() if k in ("3", "3板"))
-        if prev_two > 0:
-            promotion = round(now_three / prev_two, 3)
-        else:
-            missing.append("limits.promotion2to3（前一交易日无 2 板股）")
     else:
-        missing.append("limits.promotion2to3（缺少前一交易日连板分布，需 history.prevBoardDistribution）")
+        cache_prev, gap_note = prev_board_distribution(limit_cache, date)
+        if cache_prev:
+            prev_dist = cache_prev
+            if gap_note:
+                warnings.append(gap_note)
+        else:
+            missing.append(
+                "limits.promotion*（缺少前一交易日连板分布：history.prevBoardDistribution "
+                "与 data/limit-cache.json 都没有。首次运行必然缺失，次日再跑即可自动补齐）"
+            )
+
+    if prev_dist and limit_up and limit_up.get("boardDistribution"):
+        promos = promo_from_distributions(prev_dist, limit_up["boardDistribution"])
+        if promos["promotion2to3"] is None:
+            missing.append("limits.promotion2to3（前一交易日无 2 板股）")
+
+    # 板块持续天数：从逐日缓存算，含今天
+    if sectors:
+        streaks = compute_sector_streaks(limit_cache, date, [s.get("name") for s in sectors if s.get("name")])
+        for item in sectors:
+            name = item.get("name")
+            if name and name in streaks:
+                item["streakDays"] = streaks[name]
+        if all(item.get("streakDays") is None for item in sectors):
+            missing.append(
+                "sectors[].streakDays（今天还没有缓存条目；本次运行结束后会自动写入，次日可用）"
+            )
 
     snapshot = {
         "meta": {
@@ -496,7 +653,7 @@ def build_snapshot(ak: Any, date: str, history: dict | None) -> tuple[dict, list
             "bigDropCount": spot.get("bigDropCount") if spot else None,
             "maxBoard": (limit_up or {}).get("maxBoard"),
             "boardDistribution": (limit_up or {}).get("boardDistribution"),
-            "promotion2to3": promotion,
+            **promos,
         },
         "volume": {"turnover": turnover},
         "funds": {
@@ -508,6 +665,13 @@ def build_snapshot(ak: Any, date: str, history: dict | None) -> tuple[dict, list
         "ladder": (limit_up or {}).get("ladder", []),
         "history": history or {},
     }
+
+    # 今天的结构写进缓存，次日就能算晋级率与持续天数
+    update_limit_cache(
+        limit_cache, date, limit_up, breadth_final, limit_down, broken, turnover
+    )
+    save_limit_cache(limit_cache)
+
     return snapshot, missing
 
 

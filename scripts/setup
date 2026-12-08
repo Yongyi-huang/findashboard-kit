@@ -1,0 +1,143 @@
+#!/usr/bin/env sh
+# scripts/setup —— 一键安装（macOS / Linux）
+#
+# 幂等：重复运行不报错，已有的 .venv 和 node_modules 不会重建。
+# 只写仓库内的依赖与虚拟环境，不改任何全局配置、不碰别的工具的登录。
+#
+# 用法：
+#   scripts/setup                  # 完整安装（含 akshare）+ 体检
+#   scripts/setup --skip-doctor    # 装完不跑体检
+#   scripts/setup --no-akshare     # 不装 akshare（日报主链路不需要它）
+#   scripts/setup --skip-npm       # 只装 Python 侧
+set -eu
+
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+SKIP_DOCTOR=0
+WITH_AKSHARE=1
+SKIP_NPM=0
+
+usage() {
+  echo "用法: scripts/setup [--skip-doctor] [--no-akshare] [--skip-npm]"
+  echo "  --skip-doctor   安装后暂不运行体检"
+  echo "  --no-akshare    不装 akshare（4 个调 Python 的接口会不可用）"
+  echo "  --skip-npm      只装 Python 侧，不跑 pnpm install"
+}
+
+for arg in "$@"; do
+  case "$arg" in
+    --skip-doctor) SKIP_DOCTOR=1 ;;
+    --no-akshare) WITH_AKSHARE=0 ;;
+    --skip-npm) SKIP_NPM=1 ;;
+    --help|-h) usage; exit 0 ;;
+    *) echo "[setup] 未知参数：$arg" >&2; usage >&2; exit 2 ;;
+  esac
+done
+
+# ---------------------------------------------------------------- 前置检查
+command -v node >/dev/null 2>&1 || {
+  echo "[setup] 未找到 Node.js。请先装 Node 20 LTS 或更高版本：https://nodejs.org" >&2
+  exit 1
+}
+
+NODE_MAJOR="$(node -p 'process.versions.node.split(".")[0]')"
+if [ "$NODE_MAJOR" -lt 20 ]; then
+  echo "[setup] Node 版本过低（当前 v$(node -p 'process.versions.node')），需要 ≥ 20。" >&2
+  exit 1
+fi
+
+if [ "$SKIP_NPM" -eq 0 ]; then
+  command -v pnpm >/dev/null 2>&1 || {
+    echo "[setup] 未找到 pnpm。本项目只允许 pnpm（npm 会被 preinstall 钩子拒绝）。" >&2
+    echo "[setup] 安装：npm install -g pnpm" >&2
+    exit 1
+  }
+fi
+
+PYTHON=""
+for candidate in python3 python; do
+  if command -v "$candidate" >/dev/null 2>&1 &&
+     "$candidate" -c 'import sys; raise SystemExit(0 if sys.version_info >= (3, 10) else 1)' >/dev/null 2>&1; then
+    PYTHON="$(command -v "$candidate")"
+    break
+  fi
+done
+
+if [ -z "$PYTHON" ]; then
+  echo "[setup] 未找到 Python 3.10 或更高版本。" >&2
+  echo "[setup] 安装：https://python.org" >&2
+  exit 1
+fi
+
+echo "[setup] Node v$(node -p 'process.versions.node') / pnpm $(pnpm --version 2>/dev/null || echo '跳过') / $PYTHON"
+
+# ---------------------------------------------------------------- Python 虚拟环境
+# Windows 的 venv 在 .venv/Scripts/python.exe，POSIX 在 .venv/bin/python。两个都探。
+find_venv_python() {
+  if [ -x "$ROOT/.venv/bin/python" ]; then
+    echo "$ROOT/.venv/bin/python"
+  elif [ -x "$ROOT/.venv/Scripts/python.exe" ]; then
+    echo "$ROOT/.venv/Scripts/python.exe"
+  else
+    echo ""
+  fi
+}
+
+VENV_PYTHON="$(find_venv_python)"
+if [ -z "$VENV_PYTHON" ]; then
+  echo "[setup] 创建 Python 虚拟环境 .venv …"
+  "$PYTHON" -m venv "$ROOT/.venv" || {
+    echo "[setup] 创建虚拟环境失败。确认 Python 装了 venv 模块（Debian/Ubuntu 需 python3-venv）。" >&2
+    exit 1
+  }
+  VENV_PYTHON="$(find_venv_python)"
+  if [ -z "$VENV_PYTHON" ]; then
+    echo "[setup] 虚拟环境建了但找不到 python 可执行文件（.venv/bin/python 或 .venv/Scripts/python.exe）。" >&2
+    echo "[setup] 删除 .venv 后重试；仍失败请把 python -m venv 的输出贴出来。" >&2
+    exit 1
+  fi
+else
+  echo "[setup] 复用已有 .venv"
+fi
+
+"$VENV_PYTHON" -c 'import sys; raise SystemExit(0 if sys.version_info >= (3, 10) else 1)' || {
+  echo "[setup] 现有 .venv 的 Python 版本低于 3.10。请删除 .venv 后重新运行。" >&2
+  exit 1
+}
+
+if [ "$WITH_AKSHARE" -eq 1 ]; then
+  echo "[setup] 安装 Python 依赖（akshare 体积大，首次可能要几分钟）…"
+  "$VENV_PYTHON" -m pip install --upgrade pip --quiet
+  "$VENV_PYTHON" -m pip install -r "$ROOT/requirements.txt" --quiet
+else
+  echo "[setup] 跳过 akshare（--no-akshare）"
+fi
+
+# ---------------------------------------------------------------- Node 依赖
+if [ "$SKIP_NPM" -eq 0 ]; then
+  echo "[setup] 安装 Node 依赖（pnpm install）…"
+  (cd "$ROOT" && pnpm install --frozen-lockfile 2>/dev/null || pnpm install)
+fi
+
+# ---------------------------------------------------------------- 数据目录
+mkdir -p "$ROOT/data/reports" "$ROOT/data/events"
+echo "[setup] 数据目录就绪：data/reports、data/events"
+
+# ---------------------------------------------------------------- 体检
+if [ "$SKIP_DOCTOR" -eq 0 ]; then
+  echo ""
+  echo "[setup] 运行体检 …"
+  set +e
+  node "$ROOT/scripts/doctor.mjs"
+  DOCTOR_EXIT=$?
+  set -e
+  case "$DOCTOR_EXIT" in
+    0) ;;
+    2) echo "" ; echo "[setup] 安装完成。体检有 warn，按上方提示按需处理。" ;;
+    *) echo "" ; echo "[setup] 安装完成，但体检有核心项失败（退出码 $DOCTOR_EXIT）。" >&2
+       echo "[setup] 按上方提示修复后重跑 node scripts/doctor.mjs。" >&2
+       exit "$DOCTOR_EXIT" ;;
+  esac
+fi
+
+echo ""
+echo "[setup] 完成。运行 scripts/start 启动看板。"

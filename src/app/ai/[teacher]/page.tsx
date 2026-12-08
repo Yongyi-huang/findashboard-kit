@@ -1,25 +1,13 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
+import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { todayInShanghai } from '@/lib/date';
+import { personas, findPersona, resolvePersonaId } from '@/config/personas.config';
 
-const TEACHERS = {
-  ma: {
-    name: '马老师',
-    title: '短线 · 情绪周期',
-    color: '#ef4444',
-    bgColor: 'rgba(239, 68, 68, 0.1)',
-    borderColor: 'rgba(239, 68, 68, 0.3)',
-  },
-  qian: {
-    name: '钱老师',
-    title: '产业链 · 板块轮动',
-    color: '#f59e0b',
-    bgColor: 'rgba(245, 158, 11, 0.1)',
-    borderColor: 'rgba(245, 158, 11, 0.3)',
-  },
-} as const;
+/** 有笔记模板的人设，供页内切换 */
+const NOTE_PERSONAS = personas.filter((p) => p.noteTemplate);
 
 /**
  * AI 投顾笔记 —— 固定读取「今天」的日报数据，不再接受 ?date= 参数。
@@ -33,7 +21,16 @@ export default function AINotePage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
 
-  const info = TEACHERS[teacher as keyof typeof TEACHERS] ?? TEACHERS.ma;
+  const persona = findPersona(resolvePersonaId(teacher));
+  const info = persona
+    ? { name: persona.name, title: persona.title, ...persona.noteColor }
+    : {
+        name: '未知人设',
+        title: '未在 personas.config.ts 注册',
+        color: '#64748b',
+        bgColor: 'rgba(100, 116, 139, 0.1)',
+        borderColor: 'rgba(100, 116, 139, 0.3)',
+      };
 
   const generateNote = useCallback(async () => {
     setLoading(true);
@@ -78,7 +75,30 @@ export default function AINotePage() {
             </svg>
             返回日报
           </button>
-          <div className="text-sm text-muted-foreground">{date}</div>
+
+          {/* 人设切换：只列有笔记模板的 */}
+          <div className="flex items-center gap-3">
+            {NOTE_PERSONAS.length > 1 && (
+              <div className="flex items-center overflow-hidden rounded-full border border-border bg-card">
+                {NOTE_PERSONAS.map((p, index) => (
+                  <Link
+                    key={p.id}
+                    href={`/ai/${p.id}`}
+                    className={`px-3 py-1 text-[11px] transition-colors ${
+                      index > 0 ? 'border-l border-border' : ''
+                    } ${
+                      p.id === persona?.id
+                        ? 'bg-accent font-medium text-warning'
+                        : 'text-muted-foreground hover:text-foreground'
+                    }`}
+                  >
+                    {p.name}
+                  </Link>
+                ))}
+              </div>
+            )}
+            <div className="text-sm text-muted-foreground">{date}</div>
+          </div>
         </div>
       </div>
 

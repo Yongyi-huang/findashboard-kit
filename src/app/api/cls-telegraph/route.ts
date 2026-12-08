@@ -207,6 +207,18 @@ function classifyMarket(title: string, content: string): boolean {
 }
 
 // ===== 主函数：拉取指定日期的财联社电报 =====
+/** 财联社上游原始条目，字段不稳定，全部可选 */
+interface ClsRollItem {
+  id?: string | number;
+  title?: string;
+  brief_title?: string;
+  content?: string;
+  brief?: string;
+  ctime?: number;
+  is_hot?: boolean;
+  is_red?: boolean;
+}
+
 async function fetchTelegraph(targetDate: string): Promise<FetchOutcome> {
   const items: TelegraphItem[] = [];
 
@@ -240,7 +252,7 @@ async function fetchTelegraph(targetDate: string): Promise<FetchOutcome> {
       Object.keys(params).sort().map(k => `${k}=${encodeURIComponent(params[k])}`).join("&")
     }`;
 
-    let list: any[] = [];
+    let list: ClsRollItem[] = [];
     try {
       const resp = await fetch(url, {
         headers: HEADERS,
@@ -251,8 +263,9 @@ async function fetchTelegraph(targetDate: string): Promise<FetchOutcome> {
         complete = false;
         break;
       }
-      const data = await resp.json();
-      list = data?.data?.roll_data || [];
+      const data: unknown = await resp.json();
+      list =
+        (data as { data?: { roll_data?: ClsRollItem[] } })?.data?.roll_data ?? [];
       if (list.length === 0) {
         // 上游已无更多数据
         break;
@@ -289,7 +302,7 @@ async function fetchTelegraph(targetDate: string): Promise<FetchOutcome> {
       }
 
       const isExt = classifyMarket(title, content);
-      const itemId = item.id || "";
+      const itemId = item.id != null ? String(item.id) : "";
 
       items.push({
         id: itemId || title,

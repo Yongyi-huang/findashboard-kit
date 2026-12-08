@@ -4,8 +4,58 @@ import crypto from "crypto";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
+/** 财联社原始电报条目（上游字段不稳定，全部可选） */
+interface ClsRawItem {
+  id?: string | number;
+  title?: string;
+  brief_title?: string;
+  content?: string;
+  brief?: string;
+  ctime?: number;
+  is_hot?: boolean;
+  is_red?: boolean;
+}
+
+/** 归一化后的热点事件 */
+interface HotspotEvent {
+  id: string;
+  title: string;
+  content: string;
+  summary: string;
+  ctime: number;
+  pub_date: string;
+  pub_time: string;
+  category: string;
+  attention: number;
+  source_url: string;
+  is_hot: boolean;
+}
+
+/** 接口返回体（字段名与既有前端契约保持一致，不要改） */
+interface HotspotsResult {
+  success: boolean;
+  error?: string;
+  source: string;
+  data: HotspotListItem[];
+  total: number;
+  deduped_count: number;
+}
+
+/** 对外下发的热点条目（比 HotspotEvent 少 id/ctime/is_hot） */
+interface HotspotListItem {
+  title: string;
+  summary: string;
+  content: string;
+  category: string;
+  attention: number;
+  pub_date: string;
+  pub_time: string;
+  source_url: string;
+  source: string;
+}
+
 // 内存缓存
-let cache: { data: any; timestamp: number } | null = null;
+let cache: { data: HotspotsResult; timestamp: number } | null = null;
 const CACHE_TTL = 10 * 60 * 1000; // 10分钟缓存
 
 // 财联社电报 API 配置
@@ -125,8 +175,8 @@ function getSummary(content: string, maxLen = 60): string {
 }
 
 // 拉取财联社电报数据
-async function fetchClsTelegraph(limit = 40): Promise<any[]> {
-  const allItems: any[] = [];
+async function fetchClsTelegraph(limit = 40): Promise<HotspotEvent[]> {
+  const allItems: HotspotEvent[] = [];
   let lastTime = Math.floor(Date.now() / 1000);
   const maxPages = 6;
 
@@ -150,8 +200,9 @@ async function fetchClsTelegraph(limit = 40): Promise<any[]> {
         signal: AbortSignal.timeout(10000),
       });
       if (!resp.ok) break;
-      const data = await resp.json();
-      const rollData = data?.data?.roll_data || [];
+      const data: unknown = await resp.json();
+      const rollData =
+        (data as { data?: { roll_data?: ClsRawItem[] } })?.data?.roll_data ?? [];
       if (!rollData.length) break;
 
       for (const item of rollData) {
@@ -169,7 +220,7 @@ async function fetchClsTelegraph(limit = 40): Promise<any[]> {
         const pubTime = dt.toTimeString().slice(0, 5);
 
         allItems.push({
-          id: item.id || String(ctime + Math.random()),
+          id: String(item.id ?? ctime + Math.random()),
           title,
           content,
           summary: getSummary(content, 60),
@@ -196,7 +247,7 @@ async function fetchClsTelegraph(limit = 40): Promise<any[]> {
 }
 
 // 去重
-function dedupeEvents(events: any[]): any[] {
+function dedupeEvents(events: HotspotEvent[]): HotspotEvent[] {
   const seen = new Set<string>();
   return events.filter((event) => {
     const key = event.title.slice(0, 15);
@@ -221,7 +272,7 @@ export async function GET(request: NextRequest) {
     const rawEvents = await fetchClsTelegraph(40);
 
     if (!rawEvents.length) {
-      const emptyResult = {
+      const emptyResult: HotspotsResult = {
         success: false,
         error: "no data from cls api",
         source: "cls-api",
@@ -240,7 +291,7 @@ export async function GET(request: NextRequest) {
     deduped.sort((a, b) => b.attention - a.attention);
 
     // 取前 N 条
-    const hotspots = deduped.slice(0, limit).map((item) => ({
+    const hotspots: HotspotListItem[] = deduped.slice(0, limit).map((item) => ({
       title: item.title,
       summary: item.summary,
       content: item.content,
@@ -252,7 +303,7 @@ export async function GET(request: NextRequest) {
       source: "财联社-电报API",
     }));
 
-    const result = {
+    const result: HotspotsResult = {
       success: true,
       data: hotspots,
       source: "cls-api",
@@ -262,13 +313,16 @@ export async function GET(request: NextRequest) {
 
     cache = { data: result, timestamp: Date.now() };
     return NextResponse.json(result);
-  } catch (error: any) {
-    console.error(`[cls-hotspots] 执行失败: ${error.message}`);
-    const emptyResult = {
+  } catch (error: unknown) {
+    const message = error instanceof Error ? error.message : String(error);
+    console.error(`[cls-hotspots] 执行失败: ${message}`);
+    const emptyResult: HotspotsResult = {
       success: false,
-      error: error.message,
+      error: message,
       source: "none",
       data: [],
+      total: 0,
+      deduped_count: 0,
     };
     cache = { data: emptyResult, timestamp: Date.now() };
     return NextResponse.json(emptyResult, { status: 200 });

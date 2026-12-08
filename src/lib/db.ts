@@ -1,4 +1,4 @@
-import { Pool } from 'pg';
+import { Pool, type QueryResult, type QueryResultRow } from 'pg';
 import fs from 'fs';
 import path from 'path';
 
@@ -32,15 +32,21 @@ export function getPool(): Pool | null {
 /**
  * 通用查询函数
  */
-export async function query(text: string, params?: any[]): Promise<any> {
+export async function query<R extends QueryResultRow = QueryResultRow>(
+  text: string,
+  params?: unknown[]
+): Promise<QueryResult<R>> {
   const dbPool = getPool();
   if (!dbPool) {
     throw new Error('数据库连接不可用');
   }
-  return dbPool.query(text, params);
+  return dbPool.query<R>(text, params);
 }
 
 // 市场数据类型
+/** sector 列是 JSONB，结构随采集脚本而变，只约束到「数组或对象」这一层 */
+export type SectorJson = unknown[] | Record<string, unknown> | null;
+
 export interface MarketDataRecord {
   id: number;
   trade_date: string;
@@ -57,7 +63,7 @@ export interface MarketDataRecord {
   kcb_ma60_deviation: number | null;
   main_fund_flow: number | null;
   north_fund_flow: number | null;
-  sector: any;
+  sector: SectorJson;
   source: string | null;
   update_time: string;
   is_real_data: boolean | null;
@@ -201,7 +207,7 @@ export async function saveMarketData(data: {
   ma60_deviation?: number | null;
   main_fund_flow?: number | null;
   north_fund_flow?: number | null;
-  sector?: any;
+  sector?: SectorJson;
   source?: string | null;
   update_time?: string;
   is_real_data?: boolean | null;

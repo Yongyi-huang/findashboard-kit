@@ -52,13 +52,13 @@
   --font-display: "SF Pro Display", -apple-system, BlinkMacSystemFont, "PingFang SC", system-ui, sans-serif;
   --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
   --font-serif: "Noto Serif SC", "Songti SC", "SimSun", ui-serif, Georgia, Cambria, "Times New Roman", Times, serif;
-  --shadow-2xs: 0 1px 2px 0 rgb(0 0 0 / 0.05);
-  --shadow-xs: 0 1px 2px 0 rgb(0 0 0 / 0.05);
-  --shadow-sm: 0 1px 3px 0 rgb(0 0 0 / 0.1), 0 1px 2px -1px rgb(0 0 0 / 0.1);
-  --shadow-md: 0 4px 6px -1px rgb(0 0 0 / 0.1), 0 2px 4px -2px rgb(0 0 0 / 0.1);
-  --shadow-lg: 0 10px 15px -3px rgb(0 0 0 / 0.1), 0 4px 6px -4px rgb(0 0 0 / 0.1);
-  --shadow-xl: 0 20px 25px -5px rgb(0 0 0 / 0.1), 0 8px 10px -6px rgb(0 0 0 / 0.1);
-  --shadow-2xl: 0 25px 50px -12px rgb(0 0 0 / 0.25);
+  --shadow-2xs: 0 1px 2px 0 rgb(0 0 0 / 5%);
+  --shadow-xs: 0 1px 2px 0 rgb(0 0 0 / 5%);
+  --shadow-sm: 0 1px 3px 0 rgb(0 0 0 / 10%), 0 1px 2px -1px rgb(0 0 0 / 10%);
+  --shadow-md: 0 4px 6px -1px rgb(0 0 0 / 10%), 0 2px 4px -2px rgb(0 0 0 / 10%);
+  --shadow-lg: 0 10px 15px -3px rgb(0 0 0 / 10%), 0 4px 6px -4px rgb(0 0 0 / 10%);
+  --shadow-xl: 0 20px 25px -5px rgb(0 0 0 / 10%), 0 8px 10px -6px rgb(0 0 0 / 10%);
+  --shadow-2xl: 0 25px 50px -12px rgb(0 0 0 / 25%);
 }
 
 /* ============================================
@@ -70,8 +70,8 @@
   --background: #F4F7FC;           /* 第一层：Page Background - 高级冷灰蓝 */
   --page: #F4F7FC;                 /* 页面背景 */
   --surface: #F8FAFC;              /* 第二层：Section Container - 浅灰蓝 */
-  --surface-secondary: #FFFFFF;    /* 第三层：Card - 纯白 */
-  --card-content: #FFFFFF;         /* 第四层：Card Content - 纯白 */
+  --surface-secondary: #FFF;    /* 第三层：Card - 纯白 */
+  --card-content: #FFF;         /* 第四层：Card Content - 纯白 */
 
   /* 文字层级 - 提高对比度 */
   --text-primary: #1E293B;         /* 一级标题 - 深石板灰 */
@@ -81,7 +81,7 @@
   --text-label: #94A3B8;           /* 标签 - 更浅石板灰 */
 
   /* 边框 - 柔和 */
-  --border: rgba(15, 23, 42, 0.06);
+  --border: rgb(15 23 42 / 6%);
 
   /* 品牌色 - 科技蓝 */
   --primary: #2563EB;              /* 科技蓝 - 按钮、高亮、进度条 */
@@ -93,8 +93,8 @@
   --warning: #F59E0B;              /* 琥珀色 - 警告 */
 
   /* 阴影 - 蓝灰轻阴影 */
-  --shadow-card: 0 8px 24px rgba(15, 23, 42, 0.05);
-  --shadow-card-hover: 0 12px 32px rgba(15, 23, 42, 0.08);
+  --shadow-card: 0 8px 24px rgb(15 23 42 / 5%);
+  --shadow-card-hover: 0 12px 32px rgb(15 23 42 / 8%);
 
   /* shadcn/ui 兼容变量 */
   --foreground: var(--text-primary);
@@ -102,7 +102,7 @@
   --card-foreground: var(--text-primary);
   --popover: var(--surface-secondary);
   --popover-foreground: var(--text-primary);
-  --primary-foreground: #ffffff;
+  --primary-foreground: #fff;
   --secondary: var(--surface);
   --secondary-foreground: var(--text-secondary);
   --muted: var(--surface);
@@ -123,7 +123,7 @@
   --sidebar: var(--surface-secondary);
   --sidebar-foreground: var(--text-primary);
   --sidebar-primary: var(--primary);
-  --sidebar-primary-foreground: #ffffff;
+  --sidebar-primary-foreground: #fff;
   --sidebar-accent: var(--surface);
   --sidebar-accent-foreground: var(--text-secondary);
   --sidebar-border: var(--border);
@@ -136,8 +136,8 @@
    ============================================ */
 .dark {
   /* 四层背景结构 - 深色模式 */
-  --background: #000000;           /* 第一层：Page Background - 纯黑 */
-  --page: #000000;                 /* 页面背景 */
+  --background: #000;           /* 第一层：Page Background - 纯黑 */
+  --page: #000;                 /* 页面背景 */
   --surface: #1c1c1e;              /* 第二层：Section Container - 深灰 */
   --surface-secondary: #2c2c2e;    /* 第三层：Card - 中灰 */
   --card-content: #3a3a3c;         /* 第四层：Card Content - 浅灰 */
@@ -165,7 +165,7 @@
   --card-foreground: var(--text-primary);
   --popover: var(--surface-secondary);
   --popover-foreground: var(--text-primary);
-  --primary-foreground: #ffffff;
+  --primary-foreground: #fff;
   --secondary: var(--surface);
   --secondary-foreground: var(--text-secondary);
   --muted: var(--surface);
@@ -185,7 +185,7 @@
   --sidebar: var(--surface-secondary);
   --sidebar-foreground: var(--text-primary);
   --sidebar-primary: var(--primary);
-  --sidebar-primary-foreground: #ffffff;
+  --sidebar-primary-foreground: #fff;
   --sidebar-accent: var(--surface);
   --sidebar-accent-foreground: var(--text-secondary);
   --sidebar-border: var(--border);
@@ -224,10 +224,10 @@
   transition: background-color 0.15s;
 }
 .cal-nav-btn:hover {
-  background-color: rgba(0, 0, 0, 0.04);
+  background-color: rgb(0 0 0 / 4%);
 }
 .dark .cal-nav-btn:hover {
-  background-color: rgba(255, 255, 255, 0.06);
+  background-color: rgb(255 255 255 / 6%);
 }
 
 .cal-month-text {
@@ -262,11 +262,11 @@
   cursor: pointer;
   position: relative;
   overflow: hidden;
-  background: #FFFFFF;
+  background: #FFF;
   border: 1px solid #E5E7EB;
 }
 .cal-card:hover {
-  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.06);
+  box-shadow: 0 4px 16px rgb(0 0 0 / 6%);
 }
 .dark .cal-card {
   background: #18181B;
@@ -283,7 +283,7 @@
   border: 2px solid #2563EB;
 }
 .cal-card-selected:hover {
-  box-shadow: 0 4px 16px rgba(37, 99, 235, 0.1);
+  box-shadow: 0 4px 16px rgb(37 99 235 / 10%);
 }
 .dark .cal-card-selected {
   background: #172554;
@@ -331,17 +331,60 @@
   line-height: 1;
   white-space: nowrap;
 }
-.cal-badge-macro { background: #DBEAFE; color: #1D4ED8; }
-.dark .cal-badge-macro { background: #172554; color: #93C5FD; }
-.cal-badge-policy { background: #EDE9FE; color: #6D28D9; }
-.dark .cal-badge-policy { background: #2E1065; color: #C4B5FD; }
-.cal-badge-earnings { background: #FFEDD5; color: #C2410C; }
-.dark .cal-badge-earnings { background: #431407; color: #FDBA74; }
-.cal-badge-industry { background: #DCFCE7; color: #15803D; }
-.dark .cal-badge-industry { background: #052E16; color: #86EFAC; }
-.cal-badge-meeting { background: #F1F5F9; color: #475569; }
-.dark .cal-badge-meeting { background: #27272A; color: #A1A1AA; }
-.cal-badge-today { background: rgba(255,255,255,0.2); color: rgba(255,255,255,0.9); }
+.cal-badge-macro {
+  background: #DBEAFE;
+  color: #1D4ED8;
+}
+
+.dark .cal-badge-macro {
+  background: #172554;
+  color: #93C5FD;
+}
+
+.cal-badge-policy {
+  background: #EDE9FE;
+  color: #6D28D9;
+}
+
+.dark .cal-badge-policy {
+  background: #2E1065;
+  color: #C4B5FD;
+}
+
+.cal-badge-earnings {
+  background: #FFEDD5;
+  color: #C2410C;
+}
+
+.dark .cal-badge-earnings {
+  background: #431407;
+  color: #FDBA74;
+}
+
+.cal-badge-industry {
+  background: #DCFCE7;
+  color: #15803D;
+}
+
+.dark .cal-badge-industry {
+  background: #052E16;
+  color: #86EFAC;
+}
+
+.cal-badge-meeting {
+  background: #F1F5F9;
+  color: #475569;
+}
+
+.dark .cal-badge-meeting {
+  background: #27272A;
+  color: #A1A1AA;
+}
+
+.cal-badge-today {
+  background: rgb(255 255 255 / 20%);
+  color: rgb(255 255 255 / 90%);
+}
 
 /* 筛选器 - Segmented Control */
 .cal-filter-bar {
@@ -442,7 +485,7 @@
   /* 三层背景结构 */
   --background: #F5F7FA;
   --surface: #FAFBFC;
-  --surface-secondary: #FFFFFF;
+  --surface-secondary: #FFF;
 
   /* 文字层级 - 提高对比度 */
   --text-primary: #111827;
@@ -452,10 +495,10 @@
   --text-label: #9CA3AF;
 
   /* 边框 - 柔和 */
-  --border: rgba(15, 23, 42, 0.06);
+  --border: rgb(15 23 42 / 6%);
 
   /* 品牌色 */
-  --primary: #0066cc;
+  --primary: #06c;
   --primary-hover: #0052a3;
 
   /* 语义色 */
@@ -464,8 +507,8 @@
   --warning: #ff9500;
 
   /* 阴影 */
-  --shadow-card: 0 8px 24px rgba(15, 23, 42, 0.05);
-  --shadow-card-hover: 0 12px 32px rgba(15, 23, 42, 0.08);
+  --shadow-card: 0 8px 24px rgb(15 23 42 / 5%);
+  --shadow-card-hover: 0 12px 32px rgb(15 23 42 / 8%);
 }
 
 /* 主体背景：三层结构第一层 */
@@ -494,6 +537,7 @@
 }
 
 /* Apple 文字层级映射 - 提高对比度 */
+
 /* 一级标题 */
 .light [class*="text-[#e2e8f0]"],
 .light [class*="text-[#c8d6e5]"] {
@@ -583,7 +627,7 @@
 .light textarea:focus,
 .light select:focus {
   border-color: var(--primary) !important;
-  box-shadow: 0 0 0 3px rgb(0 102 204 / 0.12) !important;
+  box-shadow: 0 0 0 3px rgb(0 102 204 / 12%) !important;
 }
 
 /* 滚动条 - Apple 风格 */
@@ -608,7 +652,7 @@
 
 /* 选中态 - Apple Blue */
 .light ::selection {
-  background-color: rgb(0 102 204 / 0.2);
+  background-color: rgb(0 102 204 / 20%);
   color: var(--text-primary);
 }
 
@@ -618,32 +662,32 @@
 
 /* 警告/风险提示区块 - 浅黄色背景 */
 .light [class*="bg-[#422006]"] {
-  background-color: rgb(255 149 10 / 0.08) !important;
+  background-color: rgb(255 149 10 / 8%) !important;
   border-radius: 12px !important;
   padding: 16px !important;
-  border: 1px solid rgb(255 149 10 / 0.2) !important;
+  border: 1px solid rgb(255 149 10 / 20%) !important;
 }
 
 .light [class*="bg-[#1e3a5f]"] {
-  background-color: rgb(0 102 204 / 0.06) !important;
+  background-color: rgb(0 102 204 / 6%) !important;
   border-radius: 12px !important;
   padding: 16px !important;
-  border: 1px solid rgb(0 102 204 / 0.15) !important;
+  border: 1px solid rgb(0 102 204 / 15%) !important;
 }
 
 /* 警告边框 */
 .light [class*="border-[#f59e0b]/20"],
 .light [class*="border-[#f59e0b]"] {
-  border-color: rgb(255 149 10 / 0.3) !important;
+  border-color: rgb(255 149 10 / 30%) !important;
 }
 
 .light [class*="border-[#3b82f6]/20"],
 .light [class*="border-[#3b82f6]"] {
-  border-color: rgb(0 102 204 / 0.25) !important; /* Apple Action Blue */
+  border-color: rgb(0 102 204 / 25%) !important; /* Apple Action Blue */
 }
 
 .light [class*="border-[#1e3a5f]"] {
-  border-color: rgb(0 102 204 / 0.2) !important;
+  border-color: rgb(0 102 204 / 20%) !important;
 }
 
 /* 金色/黄色文字 - Apple 风格调整为暖橙色 */
@@ -655,7 +699,7 @@
 /* 蓝色文字/链接 - Apple Action Blue */
 .light [class*="text-[#60a5fa]"],
 .light [class*="text-[#3b82f6]"] {
-  color: #0066cc !important; /* Apple Action Blue */
+  color: #06c !important; /* Apple Action Blue */
 }
 
 .light [class*="text-[#93c5fd]"] {
@@ -664,7 +708,7 @@
 
 /* 蓝色背景按钮/标签 */
 .light [class*="bg-[#1e3a5f]/30"]:hover {
-  background-color: rgb(0 102 204 / 0.1) !important;
+  background-color: rgb(0 102 204 / 10%) !important;
 }
 
 /* 表格中的深色背景单元格 */
@@ -742,14 +786,14 @@
 .light [class*="bg-[#3b0d0d]"],
 .light [class*="bg-[#064e3b]"],
 .light [class*="bg-[#422006]"] {
-  background-color: rgb(0 0 0 / 0.04) !important;
+  background-color: rgb(0 0 0 / 4%) !important;
 }
 
 /* 其他深色边框 */
 .light [class*="border-[#7f1d1d]"],
 .light [class*="border-[#065f46]"],
 .light [class*="border-[#78350f]"] {
-  border-color: rgb(0 0 0 / 0.1) !important;
+  border-color: rgb(0 0 0 / 10%) !important;
 }
 
 /* 其他文字颜色 */
@@ -765,28 +809,9 @@
   color: var(--text-primary) !important;
 }
 
-.light [class*="text-[#9ca3af]"] {
-  color: var(--text-caption) !important;
-}
-
 /* 其他背景色 */
-.light [class*="bg-[#0f172a]"] {
-  background-color: var(--surface-secondary) !important;
-}
-
 .light [class*="bg-[#f1f5f9]"] {
   background-color: var(--surface) !important;
-}
-
-/* 确保所有深色背景在浅色模式下都是白色/浅色 */
-.light [class*="bg-[#0a0e17]"],
-.light [class*="bg-[#111827]"],
-.light [class*="bg-[#1e293b]"],
-.light [class*="bg-[#0f172a]"],
-.light [class*="bg-[#1a2332]"] {
-  background-color: var(--surface-secondary) !important;
-  box-shadow: var(--shadow-card) !important;
-  border-radius: 16px !important;
 }
 
 /* 半透明深色背景 */
@@ -869,7 +894,7 @@
    用于金额、百分比、指数等关键数字
    ============================================ */
 .font-data {
-  font-family: "SF Pro Display", "Roboto", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-family: "SF Pro Display", Roboto, ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
   font-variant-numeric: tabular-nums;
   font-weight: 600;
   letter-spacing: -0.01em;
@@ -920,13 +945,19 @@
 }
 
 /* ===== 导出尺寸适配：手机竖版 ===== */
+
 /* 手机：单列垂直堆叠，文字自动换行，杜绝重叠溢出 */
+
 /* 只调整排版，不改颜色和业务数据样式 */
 .exporting.export-mobile #report-export-root {
   width: 480px !important;
   max-width: 480px !important;
   padding: 0 12px !important;
   font-size: 13px;
+
+  /* 全局文字自动换行，杜绝溢出重叠 */
+  overflow-wrap: break-word;
+  hyphens: auto;
 }
 
 /* 手机：所有两栏/多栏全部改为单栏 */
@@ -1025,16 +1056,9 @@
 }
 
 /* 手机：全局文字自动换行，杜绝溢出重叠 */
-.exporting.export-mobile #report-export-root {
-  word-break: break-word;
-  overflow-wrap: break-word;
-  hyphens: auto;
-}
-
 .exporting.export-mobile #report-export-root p,
 .exporting.export-mobile #report-export-root span,
 .exporting.export-mobile #report-export-root div {
-  word-break: break-word;
   overflow-wrap: break-word;
   white-space: normal !important;
 }
@@ -1056,7 +1080,7 @@
 /* 手机：绝对定位的 badge/标签确保不溢出 */
 .exporting.export-mobile #report-export-root .absolute {
   max-width: 100%;
-  word-break: break-word;
+  overflow-wrap: break-word;
 }
 
 /* 手机：标题强制换行（长标题不溢出） */
@@ -1064,7 +1088,7 @@
 .exporting.export-mobile #report-export-root h2,
 .exporting.export-mobile #report-export-root h3 {
   white-space: normal !important;
-  word-break: break-word;
+  overflow-wrap: break-word;
   line-height: 1.3;
 }
 

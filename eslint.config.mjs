@@ -47,6 +47,10 @@ const eslintConfig = defineConfig([
     'dist/**',
     // Script files (CommonJS):
     'scripts/**/*.js',
+    // Python 虚拟环境：scripts/setup 装 akshare 后会带进第三方 .js，
+    // 不忽略的话装完依赖跑 pnpm validate 就红（.gitignore 拦不住 eslint）。
+    '.venv/**',
+    'venv/**',
   ]),
 ]);
 

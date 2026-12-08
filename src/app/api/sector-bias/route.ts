@@ -21,8 +21,47 @@ export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
 
 const CACHE_TTL = 30 * 60 * 1000; // 30 分钟内存缓存
+
+/** 新浪返回的 JS 对象字面量行，字段名无引号，值全是字符串 */
+interface SinaKlineRow {
+  day: string;
+  open?: string;
+  high?: string;
+  low?: string;
+  close: string;
+  volume?: string;
+}
+
+/** 单个板块的 BIAS 计算结果 */
+interface SectorBiasItem {
+  name: string;
+  code: string;
+  bias: number;
+  abs_bias: number;
+  close: number;
+  ma60: number;
+  date: string;
+  correlation: number;
+  kline_count: number;
+}
+
+/** 接口响应体（字段名与前端契约一致，不要改） */
+interface SectorBiasResult {
+  success: boolean;
+  error?: string;
+  date?: string;
+  total?: number;
+  failed_count?: number;
+  positive_count?: number;
+  negative_count?: number;
+  benchmark_bias?: number;
+  sectors?: SectorBiasItem[];
+  source?: string;
+  sourceNote?: string;
+}
+
 let cache: {
-  data: any;
+  data: SectorBiasResult;
   timestamp: number;
   dateKey: string;
 } | null = null;
@@ -176,9 +215,9 @@ async function fetchKlineSina(code: string): Promise<Array<{ date: string; close
     // 新浪返回的是 JS 对象字面量数组，字段名无引号
     // 格式：[{day:"2025-01-02",open:"...",high:"...",low:"...",close:"...",volume:"..."},...]
     // 用 Function 构造函数安全解析（在隔离作用域内）
-    let data: any[] = [];
+    let data: SinaKlineRow[] = [];
     try {
-      data = new Function("return " + text + ";")();
+      data = new Function("return " + text + ";")() as SinaKlineRow[];
     } catch {
       return [];
     }
@@ -307,12 +346,12 @@ function alignByDate(
 /**
  * 从静态文件读取（仅在有缓存时读，force 模式跳过）
  */
-function readStaticFile(dateStr: string): any | null {
+function readStaticFile(dateStr: string): SectorBiasResult | null {
   try {
     const filePath = path.join(process.cwd(), "public", "sector-bias", `${dateStr}.json`);
     if (!fs.existsSync(filePath)) return null;
     const content = fs.readFileSync(filePath, "utf-8");
-    const result = JSON.parse(content);
+    const result = JSON.parse(content) as SectorBiasResult & { data?: unknown };
     if (result.success && result.data && Array.isArray(result.data)) {
       return result;
     }
@@ -371,7 +410,7 @@ export async function GET(request: NextRequest) {
     const sectorCodes = SECTORS.map((s) => s.code);
     const klineMap = await fetchKlineBatch(sectorCodes, 5);
 
-    const sectorResults: any[] = [];
+    const sectorResults: SectorBiasItem[] = [];
     let failedCount = 0;
 
     for (const sector of SECTORS) {
@@ -458,9 +497,10 @@ export async function GET(request: NextRequest) {
     cache = { data: result, timestamp: Date.now(), dateKey: dateStr };
 
     return NextResponse.json(result);
-  } catch (error: any) {
+  } catch (error: unknown) {
+    const message = error instanceof Error ? error.message : String(error);
     return NextResponse.json(
-      { success: false, error: `板块BIAS计算失败: ${error?.message || "未知错误"}` },
+      { success: false, error: `板块BIAS计算失败: ${message || "未知错误"}` },
       { status: 200 }
     );
   }

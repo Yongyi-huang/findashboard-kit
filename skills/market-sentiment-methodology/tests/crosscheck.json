@@ -12,6 +12,8 @@
         "bigDropCount": 0,
         "maxBoard": 7,
         "promotion2to3": 0.8,
+        "promotion3to4": null,
+        "promotion4to5": null,
         "turnover": 26000,
         "turnoverMa20": 18000,
         "limitUpMa20": 50
@@ -62,6 +64,8 @@
         "bigDropCount": 20,
         "maxBoard": 6,
         "promotion2to3": 0.6,
+        "promotion3to4": null,
+        "promotion4to5": null,
         "turnover": 22000,
         "turnoverMa20": 19000,
         "limitUpMa20": 50
@@ -112,6 +116,8 @@
         "bigDropCount": 20,
         "maxBoard": 3,
         "promotion2to3": 0.35,
+        "promotion3to4": null,
+        "promotion4to5": null,
         "turnover": 18000,
         "turnoverMa20": 18000,
         "limitUpMa20": 40
@@ -162,6 +168,8 @@
         "bigDropCount": 60,
         "maxBoard": 4,
         "promotion2to3": 0.3,
+        "promotion3to4": null,
+        "promotion4to5": null,
         "turnover": 15000,
         "turnoverMa20": 19000,
         "limitUpMa20": 50
@@ -212,6 +220,8 @@
         "bigDropCount": 300,
         "maxBoard": 1,
         "promotion2to3": 0.0,
+        "promotion3to4": null,
+        "promotion4to5": null,
         "turnover": 11000,
         "turnoverMa20": 18000,
         "limitUpMa20": 50
@@ -262,6 +272,8 @@
         "bigDropCount": null,
         "maxBoard": 4,
         "promotion2to3": 0.4,
+        "promotion3to4": null,
+        "promotion4to5": null,
         "turnover": 18000,
         "turnoverMa20": null,
         "limitUpMa20": null
@@ -315,6 +327,8 @@
         "bigDropCount": null,
         "maxBoard": 5,
         "promotion2to3": null,
+        "promotion3to4": null,
+        "promotion4to5": null,
         "turnover": 20000,
         "turnoverMa20": 18000,
         "limitUpMa20": null
@@ -365,6 +379,8 @@
         "bigDropCount": 120,
         "maxBoard": null,
         "promotion2to3": null,
+        "promotion3to4": null,
+        "promotion4to5": null,
         "turnover": null,
         "turnoverMa20": null,
         "limitUpMa20": null
@@ -420,6 +436,8 @@
         "bigDropCount": null,
         "maxBoard": null,
         "promotion2to3": null,
+        "promotion3to4": null,
+        "promotion4to5": null,
         "turnover": null,
         "turnoverMa20": null,
         "limitUpMa20": null
@@ -461,6 +479,162 @@
           "volume": {
             "score": null,
             "contribution": null
+          }
+        }
+      }
+    },
+    {
+      "name": "多级晋级率齐备",
+      "input": {
+        "advance": 2600,
+        "decline": 1800,
+        "medianChange": 0.4,
+        "limitUp": 58,
+        "limitDown": 6,
+        "brokenLimit": 9,
+        "bigDropCount": 25,
+        "maxBoard": 5,
+        "promotion2to3": 0.45,
+        "promotion3to4": 0.5,
+        "promotion4to5": 0.4,
+        "turnover": 20000,
+        "turnoverMa20": 18500,
+        "limitUpMa20": 48
+      },
+      "expected": {
+        "score": 26.7,
+        "level": "正常",
+        "confidence": 1.0,
+        "missing": [],
+        "v1Score": 54,
+        "breakdown": {
+          "breadth": {
+            "score": 20.0,
+            "contribution": 5.0
+          },
+          "limitUp": {
+            "score": 20.8,
+            "contribution": 4.2
+          },
+          "broken": {
+            "score": 46.3,
+            "contribution": 6.9
+          },
+          "board": {
+            "score": 47.6,
+            "contribution": 9.5
+          },
+          "limitDown": {
+            "score": -16.7,
+            "contribution": -1.7
+          },
+          "volume": {
+            "score": 27.0,
+            "contribution": 2.7
+          }
+        }
+      }
+    },
+    {
+      "name": "接力断层",
+      "input": {
+        "advance": 2100,
+        "decline": 2300,
+        "medianChange": -0.1,
+        "limitUp": 46,
+        "limitDown": 9,
+        "brokenLimit": 14,
+        "bigDropCount": 40,
+        "maxBoard": 6,
+        "promotion2to3": 0.7,
+        "promotion3to4": 0.2,
+        "promotion4to5": 0.1,
+        "turnover": 17500,
+        "turnoverMa20": 18000,
+        "limitUpMa20": 45
+      },
+      "expected": {
+        "score": 18.0,
+        "level": "正常",
+        "confidence": 1.0,
+        "missing": [],
+        "v1Score": 37,
+        "breakdown": {
+          "breadth": {
+            "score": -5.0,
+            "contribution": -1.2
+          },
+          "limitUp": {
+            "score": 2.2,
+            "contribution": 0.4
+          },
+          "broken": {
+            "score": 6.7,
+            "contribution": 1.0
+          },
+          "board": {
+            "score": 100.0,
+            "contribution": 20.0
+          },
+          "limitDown": {
+            "score": -26.7,
+            "contribution": -2.7
+          },
+          "volume": {
+            "score": 4.6,
+            "contribution": 0.5
+          }
+        }
+      }
+    },
+    {
+      "name": "仅高级别晋级率",
+      "input": {
+        "advance": 2200,
+        "decline": 2100,
+        "medianChange": 0.1,
+        "limitUp": 50,
+        "limitDown": 8,
+        "brokenLimit": 11,
+        "bigDropCount": null,
+        "maxBoard": 4,
+        "promotion2to3": null,
+        "promotion3to4": 0.55,
+        "promotion4to5": 0.5,
+        "turnover": 19000,
+        "turnoverMa20": 18000,
+        "limitUpMa20": 46
+      },
+      "expected": {
+        "score": 13.7,
+        "level": "正常",
+        "confidence": 1.0,
+        "missing": [],
+        "v1Score": 38,
+        "breakdown": {
+          "breadth": {
+            "score": 5.0,
+            "contribution": 1.3
+          },
+          "limitUp": {
+            "score": 8.7,
+            "contribution": 1.7
+          },
+          "broken": {
+            "score": 27.9,
+            "contribution": 4.2
+          },
+          "board": {
+            "score": 33.3,
+            "contribution": 6.7
+          },
+          "limitDown": {
+            "score": -20.0,
+            "contribution": -2.0
+          },
+          "volume": {
+            "score": 18.5,
+            "contribution": 1.9
           }
         }
       }

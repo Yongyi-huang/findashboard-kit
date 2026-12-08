@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useRef, useEffect } from "react";
+import Link from "next/link";
 import {
   Dialog,
   DialogContent,
@@ -26,49 +27,18 @@ import ReactMarkdown, { type Components } from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { cn } from "@/lib/utils";
 import { TeacherAvatar } from "@/components/report/teacher-avatar";
+import { visiblePersonas, type PersonaConfig } from "@/config/personas.config";
 
-interface Teacher {
-  id: string;
-  name: string;
-  title: string;
-  avatar: string;
-  side: "bull" | "bear";
-  /** 派别标签文案，如「龙头派」「稳健派」 */
-  sideName: string;
-  style: string;
-  goodAt: string;
-  /** 对话弹窗中的一句话自我介绍 */
-  intro: string;
-}
+/** 卡片区展示的人设：来自注册表，排除 hidden（融合人设只供 API 调用） */
+const teachers: PersonaConfig[] = visiblePersonas;
 
-const teachers: Teacher[] = [
-  {
-    id: "ma",
-    name: "马老师",
-    title: "龙头派掌门",
-    avatar: "/avatars/analyst-a.svg",
-    side: "bull",
-    sideName: "龙头派",
-    style: "趋势 · 龙头 · 打板",
-    goodAt: "短线情绪 · 连板梯队",
-    intro: "龙头战法、打板、连板情绪，有什么想问的？",
-  },
-  {
-    id: "qianduo",
-    name: "钱多多",
-    title: "稳健型掌门",
-    avatar: "/avatars/analyst-b.svg",
-    side: "bear",
-    sideName: "稳健派",
-    style: "趋势跟踪 · 风控第一",
-    goodAt: "趋势 · 选股 · 风控",
-    intro: "趋势跟踪、风控选股，有什么想聊的？",
-  },
-];
+/** 有笔记模板的人设（/ai/<id> 页面） */
+const notePersonas = teachers.filter((p) => p.noteTemplate);
 
 /**
- * 两张老师卡片的主题视觉配置。
- * 左「龙头派」暖杏橙、右「稳健派」薄荷绿，配色克制，仅作浅色底 + 主题色点缀。
+ * 老师卡片的主题视觉配置。
+ * bull=龙头派暖杏橙、bear=稳健派薄荷绿、neutral=中性蓝灰（自建人设没指定派别时用）。
+ * 配色克制，仅作浅色底 + 主题色点缀。
  */
 interface TeacherTheme {
   card: string;
@@ -81,9 +51,11 @@ interface TeacherTheme {
   avatarPatternIcon: LucideIcon;
   styleIcon: LucideIcon;
   skillIcon: LucideIcon;
+  /** 弹窗内派别标签的配色 */
+  dialogTag: string;
 }
 
-const teacherTheme: Record<Teacher["side"], TeacherTheme> = {
+const teacherTheme: Record<PersonaConfig["side"], TeacherTheme> = {
   bull: {
     card: "border-[#F3E8D5] bg-[#FFFCF7] hover:border-[#F59E0B]/45 dark:border-[#F6B73C]/20 dark:bg-[#1A1608] dark:hover:border-[#F6B73C]/40",
     tag: "bg-[#FDEFD0] text-[#C9821C] dark:bg-[#3A2C12] dark:text-[#F5C96B]",
@@ -96,6 +68,7 @@ const teacherTheme: Record<Teacher["side"], TeacherTheme> = {
     avatarPatternIcon: TrendingUp,
     styleIcon: TrendingUp,
     skillIcon: Users,
+    dialogTag: "bg-[#FDEFD0] text-[#C9821C] dark:bg-[#3A2C12] dark:text-[#F5C96B]",
   },
   bear: {
     card: "border-[#DDEFE7] bg-[#F7FCFA] hover:border-[#22B77A]/45 dark:border-[#34C77B]/20 dark:bg-[#07150E] dark:hover:border-[#34C77B]/40",
@@ -109,12 +82,34 @@ const teacherTheme: Record<Teacher["side"], TeacherTheme> = {
     avatarPatternIcon: CandlestickChart,
     styleIcon: CheckCircle2,
     skillIcon: RefreshCw,
+    dialogTag: "bg-[#DDF3E9] text-[#15855B] dark:bg-[#123524] dark:text-[#6FD6A3]",
+  },
+  neutral: {
+    card: "border-[#DCE4F0] bg-[#F8FAFD] hover:border-[#2563EB]/40 dark:border-[#3B82F6]/20 dark:bg-[#0A1220] dark:hover:border-[#3B82F6]/40",
+    tag: "bg-[#E3ECFB] text-[#1D4ED8] dark:bg-[#14233F] dark:text-[#93B4F5]",
+    avatarBg:
+      "bg-[radial-gradient(circle_at_center,rgba(37,99,235,0.08),rgba(37,99,235,0.02)_72%)]",
+    avatarPattern: "text-[#3B82F6]/12 dark:text-[#3B82F6]/10",
+    personality: "text-[#1D4ED8] dark:text-[#93B4F5]",
+    iconColor: "text-[#2563EB] dark:text-[#93B4F5]",
+    cta: "bg-[#E8F0FD] text-[#1D4ED8] group-hover:bg-[#DAE6FB] dark:bg-[#101B30] dark:text-[#93B4F5] dark:group-hover:bg-[#16233D]",
+    avatarPatternIcon: Sparkles,
+    styleIcon: CheckCircle2,
+    skillIcon: Users,
+    dialogTag: "bg-[#E3ECFB] text-[#1D4ED8] dark:bg-[#14233F] dark:text-[#93B4F5]",
   },
 };
 
 interface ChatMessage {
   role: "user" | "assistant";
   content: string;
+}
+
+/** 生成后三重审查的结果（金融知识校验 / 投顾合规审查 / 幻觉防护） */
+interface ReviewState {
+  summary: string;
+  /** 审查是否真正生效（失败时后端会退回初稿并置 false） */
+  applied: boolean;
 }
 
 /**
@@ -190,12 +185,17 @@ const markdownComponents: Components = {
 };
 
 export default function AIAvatars() {
-  const [activeTeacher, setActiveTeacher] = useState<Teacher | null>(null);
+  const [activeTeacher, setActiveTeacher] = useState<PersonaConfig | null>(null);
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [input, setInput] = useState("");
   const [loading, setLoading] = useState(false);
+  const [stage, setStage] = useState<"draft" | "review" | null>(null);
+  const [review, setReview] = useState<ReviewState | null>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
   const abortRef = useRef<AbortController | null>(null);
+  // 流式内容用 ref 累积：它既在 setState updater 闭包里被读，又要在闭包外追加，
+  // 用普通局部变量会被 react-hooks/immutability 判为「修改不可变值」。
+  const streamContentRef = useRef("");
 
   useEffect(() => {
     if (scrollRef.current) {
@@ -209,6 +209,8 @@ export default function AIAvatars() {
     setInput("");
     setMessages((prev) => [...prev, { role: "user", content: userMsg }]);
     setLoading(true);
+    setStage(null);
+    setReview(null);
 
     const controller = new AbortController();
     abortRef.current = controller;
@@ -229,7 +231,7 @@ export default function AIAvatars() {
 
       const reader = res.body?.getReader();
       const decoder = new TextDecoder();
-      let assistantContent = "";
+      streamContentRef.current = "";
       // SSE 帧可能跨 TCP 分片，保留不完整的尾部帧待下一块拼接
       let sseBuffer = "";
       let streamError = "";
@@ -250,11 +252,24 @@ export default function AIAvatars() {
               streamError = String(parsed.error);
               continue;
             }
+            if (parsed.type === "status") {
+              setStage(parsed.stage === "review" ? "review" : "draft");
+              continue;
+            }
+            if (parsed.type === "review") {
+              setReview({
+                summary: typeof parsed.summary === "string" ? parsed.summary : "",
+                applied: Boolean(parsed.applied),
+              });
+              setStage(null);
+              continue;
+            }
             if (parsed.content) {
-              assistantContent += parsed.content;
+              streamContentRef.current += String(parsed.content);
+              const snapshot = streamContentRef.current;
               setMessages((prev) => {
                 const next = [...prev];
-                next[next.length - 1] = { role: "assistant", content: assistantContent };
+                next[next.length - 1] = { role: "assistant", content: snapshot };
                 return next;
               });
             }
@@ -277,13 +292,13 @@ export default function AIAvatars() {
       }
 
       // 后端流式报错：把错误信息写进气泡（非用户主动中断场景）
-      if (streamError && !assistantContent) {
+      if (streamError && !streamContentRef.current) {
         setMessages((prev) => {
           const next = [...prev];
           next[next.length - 1] = { role: "assistant", content: "抱歉，服务出了点小问题，稍后再试吧。" };
           return next;
         });
-      } else if (!assistantContent && !controller.signal.aborted) {
+      } else if (!streamContentRef.current && !controller.signal.aborted) {
         // 流正常结束但没有任何内容
         setMessages((prev) => {
           const next = [...prev];
@@ -299,14 +314,17 @@ export default function AIAvatars() {
       }
     } finally {
       setLoading(false);
+      setStage(null);
       abortRef.current = null;
     }
   };
 
-  const handleCardClick = (teacher: Teacher) => {
+  const handleCardClick = (teacher: PersonaConfig) => {
     setActiveTeacher(teacher);
     setMessages([]);
     setInput("");
+    setStage(null);
+    setReview(null);
   };
 
   const handleClose = () => {
@@ -315,6 +333,8 @@ export default function AIAvatars() {
     }
     setActiveTeacher(null);
     setLoading(false);
+    setStage(null);
+    setReview(null);
   };
 
   const quickQuestions = [
@@ -459,6 +479,23 @@ export default function AIAvatars() {
         })}
       </div>
 
+      {/* 今日笔记入口：由当天日报数据生成，不走 LLM、不编数字 */}
+      {notePersonas.length > 0 && (
+        <div className="mt-5 flex flex-wrap items-center gap-x-4 gap-y-2 text-[13px] text-[#64748B] dark:text-[#A6B0BE]">
+          <span>今日笔记（由当天日报数据生成）</span>
+          {notePersonas.map((p) => (
+            <Link
+              key={p.id}
+              href={`/ai/${p.id}`}
+              className="inline-flex items-center gap-1 font-medium text-[#2563EB] underline-offset-2 transition-colors hover:underline dark:text-[#60A5FA]"
+            >
+              {p.name}视角
+              <ArrowRight className="h-3.5 w-3.5" aria-hidden />
+            </Link>
+          ))}
+        </div>
+      )}
+
       <Dialog open={!!activeTeacher} onOpenChange={handleClose}>
         <DialogContent className="flex h-[80vh] max-h-[700px] min-h-[500px] w-[95vw] max-w-[520px] flex-col p-0">
           <DialogHeader className="border-b px-5 py-4">
@@ -489,9 +526,7 @@ export default function AIAvatars() {
                         <span
                           className={cn(
                             "inline-flex items-center rounded-full px-2.5 py-0.5 text-[12px] font-semibold",
-                            activeTeacher.side === "bull"
-                              ? "bg-[#FDEFD0] text-[#C9821C] dark:bg-[#3A2C12] dark:text-[#F5C96B]"
-                              : "bg-[#DDF3E9] text-[#15855B] dark:bg-[#123524] dark:text-[#6FD6A3]",
+                            teacherTheme[activeTeacher.side].dialogTag,
                           )}
                         >
                           {activeTeacher.sideName} · {activeTeacher.title}
@@ -505,6 +540,10 @@ export default function AIAvatars() {
                       <span className="inline-flex items-center gap-1.5 rounded-full bg-black/[0.04] px-2.5 py-1 text-[11px] font-medium text-[#64748B] dark:bg-white/[0.06] dark:text-[#A6B0BE]">
                         <ShieldCheck className="h-3 w-3" aria-hidden />
                         已接入万得 Wind 今日盘面数据
+                      </span>
+                      <span className="inline-flex items-center gap-1.5 rounded-full bg-black/[0.04] px-2.5 py-1 text-[11px] font-medium text-[#64748B] dark:bg-white/[0.06] dark:text-[#A6B0BE]">
+                        <ShieldCheck className="h-3 w-3" aria-hidden />
+                        回复经三重审查（知识 · 合规 · 幻觉）
                       </span>
                       <span className="text-[11px] text-[#94A3B8] dark:text-[#7C8896]">
                         方法论交流，不构成投资建议
@@ -560,6 +599,31 @@ export default function AIAvatars() {
                     )}
                   </div>
                 ))}
+
+                {/* 生成 / 审查进度提示 */}
+                {loading && stage && (
+                  <div className="flex items-center gap-2 pl-8 text-[12px] text-[#64748B] dark:text-[#A6B0BE]">
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden />
+                    <span>
+                      {stage === "draft"
+                        ? "正在生成初稿…"
+                        : "正在执行三重审查（知识校验 · 合规 · 幻觉防护）…"}
+                    </span>
+                  </div>
+                )}
+
+                {/* 三重审查摘要 */}
+                {review && (
+                  <div className="ml-8 rounded-xl border border-border/70 bg-black/[0.02] px-3 py-2 text-[11px] leading-relaxed text-[#64748B] dark:bg-white/[0.04] dark:text-[#A6B0BE]">
+                    <div className="mb-1 flex items-center gap-1.5 font-semibold text-[#475569] dark:text-[#D6DEE8]">
+                      <ShieldCheck className="h-3.5 w-3.5" aria-hidden />
+                      {review.applied ? "已通过三重审查" : "三重审查未生效，展示未经审查的初稿"}
+                    </div>
+                    {review.summary && (
+                      <div className="whitespace-pre-wrap">{review.summary}</div>
+                    )}
+                  </div>
+                )}
               </div>
             )}
           </div>

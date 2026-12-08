@@ -200,6 +200,10 @@ export interface ReportData {
     medianChange?: number;
     /** 2进3 晋级率（0~1）。比连板高度更能反映接力意愿 */
     promotion2to3?: number;
+    /** 3进4 晋级率（0~1）。默认不参与温度计算，仅用于接力断层诊断 */
+    promotion3to4?: number;
+    /** 4进5 晋级率（0~1）。默认不参与温度计算，仅用于接力断层诊断 */
+    promotion4to5?: number;
     /** 近 20 个交易日涨停家数均值。缺失时涨停因子退化为绝对家数口径 */
     limitUpMa20?: number;
     /** 近 20 个交易日成交额均值（亿元）。缺失时量能因子剔除 */

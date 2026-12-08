@@ -6,7 +6,14 @@ import {
   todayInShanghai,
   WindError,
 } from "@/lib/wind";
-import { loadTeacherSystemPrompt } from "@/lib/teacher-skills";
+import { loadPersonaSystemPrompt } from "@/lib/teacher-skills";
+import { resolvePersonaId, findPersona } from "@/config/personas.config";
+import {
+  loadReviewSystemPrompt,
+  buildReviewMessages,
+  parseReviewOutput,
+  reviewEnabledByDefault,
+} from "@/lib/review-skills";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -16,6 +23,10 @@ export const dynamic = "force-dynamic";
 let snapshotCache: { date: string; text: string | null; ts: number } | null = null;
 const SNAPSHOT_TTL_MS = 10 * 60 * 1000;
 const SNAPSHOT_NEG_TTL_MS = 2 * 60 * 1000;
+
+// 模型一律由 env 决定（LLM_MODEL / LLM_REVIEW_MODEL），不在代码里写死任何厂商模型名。
+// 之前这里硬编码了 doubao-seed-2-0-lite-260215，但它永远被 env 覆盖 —— 既是死代码，
+// 又让人误以为必须用豆包。审查环节可用 LLM_REVIEW_MODEL 单独配更强的模型。
 
 async function getMarketSnapshotText(): Promise<string | null> {
   const today = todayInShanghai();
@@ -43,12 +54,21 @@ async function getMarketSnapshotText(): Promise<string | null> {
   }
 }
 
+type SseEvent =
+  | { type: "status"; stage: "draft" | "review" }
+  | { type: "review"; summary: string; applied: boolean }
+  | { type: "content"; content: string }
+  | { type: "error"; error: string };
+
 export async function POST(request: NextRequest) {
   try {
     const body = (await request.json()) as {
       teacher?: string;
       message?: string;
       messages?: Array<{ role?: string; content?: unknown }>;
+      review?: boolean;
+      /** 可选：指定用哪一套提示词组合（缺省用注册表里的 defaultPromptSet） */
+      promptSet?: string;
     };
     const teacher = typeof body.teacher === "string" ? body.teacher : "ma";
     const message = typeof body.message === "string" ? body.message.trim() : "";
@@ -58,13 +78,26 @@ export async function POST(request: NextRequest) {
         { status: 400, headers: { "Content-Type": "application/json" } },
       );
     }
+    if (!findPersona(resolvePersonaId(teacher))) {
+      return new Response(
+        JSON.stringify({ error: `未注册的人设：${teacher}` }),
+        { status: 400, headers: { "Content-Type": "application/json" } },
+      );
+    }
+    const promptSet = typeof body.promptSet === "string" ? body.promptSet : undefined;
+    const useReview = typeof body.review === "boolean" ? body.review : reviewEnabledByDefault();
     const customHeaders = HeaderUtils.extractForwardHeaders(request.headers);
 
     const config = new Config();
     const client = new LLMClient(config, customHeaders);
+    // 审查是判断题，用 LLM_REVIEW_MODEL（缺省回退 LLM_MODEL）
+    const reviewClient =
+      config.reviewModel && config.reviewModel !== config.model
+        ? client.withModel(config.reviewModel)
+        : client;
 
-    // 从 skills/ 目录加载对应老师的视角 Skill（GitHub 安装），失败回退内置人设
-    const systemPrompt = await loadTeacherSystemPrompt(teacher);
+    // 从 skills/ 目录按注册表加载人设（失败回退注册表里的内置兜底人设）
+    const systemPrompt = await loadPersonaSystemPrompt(teacher, promptSet);
 
     // 构建消息：系统人设 + 今日客观盘面(Wind) + 历史对话 + 当前问题
     // 说明：不注入日报观点/分析，仅注入万得(Wind)提供的今日客观行情数字，
@@ -101,11 +134,6 @@ export async function POST(request: NextRequest) {
     msgArray.push({ role: "user", content: message });
 
     const encoder = new TextEncoder();
-    const stream = client.stream(msgArray, {
-      model: "doubao-seed-2-0-lite-260215",
-      temperature: 0.7,
-    });
-
     const readableStream = new ReadableStream({
       async start(controller) {
         // 客户端断开（关闭弹窗/中断请求/连接丢失）后，底层流已失效，
@@ -128,27 +156,93 @@ export async function POST(request: NextRequest) {
           }
           closed = true;
         };
+        const send = (event: SseEvent) => {
+          safeEnqueue(encoder.encode(`data: ${JSON.stringify(event)}\n\n`));
+        };
 
-        // 监听客户端断开，提前终止上游 LLM 迭代，避免继续消耗 token
+        // 监听客户端断开，提前终止上游 LLM 调用，避免继续消耗 token
         request.signal.addEventListener("abort", () => {
           closed = true;
         });
 
         try {
-          for await (const chunk of stream) {
-            if (closed) break;
-            if (chunk.content) {
-              const text = chunk.content.toString();
-              safeEnqueue(encoder.encode(`data: ${JSON.stringify({ content: text })}\n\n`));
+          if (!useReview) {
+            // 未开启审查：保持原有直出流式体验
+            const stream = client.stream(msgArray, {
+              temperature: 0.7,
+              signal: request.signal,
+            });
+            for await (const chunk of stream) {
+              if (closed) break;
+              if (chunk.content) {
+                send({ type: "content", content: chunk.content.toString() });
+              }
+            }
+            safeEnqueue(encoder.encode("data: [DONE]\n\n"));
+            safeClose();
+            return;
+          }
+
+          // ── 第一段：生成初稿（缓冲，不下发） ──
+          send({ type: "status", stage: "draft" });
+          const draft = await client.complete(msgArray, {
+            temperature: 0.7,
+            signal: request.signal,
+          });
+
+          if (closed) {
+            safeClose();
+            return;
+          }
+
+          if (!draft.trim()) {
+            send({ type: "error", error: "生成失败，请稍后重试" });
+            safeEnqueue(encoder.encode("data: [DONE]\n\n"));
+            safeClose();
+            return;
+          }
+
+          // ── 第二段：三重审查（知识校验 → 合规 → 幻觉防护） ──
+          let final = draft;
+          let summary = "";
+          let applied = false;
+
+          if (!closed) {
+            send({ type: "status", stage: "review" });
+            try {
+              const reviewSystem = await loadReviewSystemPrompt();
+              const reviewMessages = buildReviewMessages(
+                { draft, question: message, context: marketText ?? undefined },
+                reviewSystem,
+              );
+              const raw = await reviewClient.complete(reviewMessages, {
+                temperature: 0.2,
+                signal: request.signal,
+              });
+              const parsed = parseReviewOutput(raw, draft);
+              final = parsed.final;
+              summary = parsed.summary;
+              applied = parsed.parsed;
+            } catch (err) {
+              // 审查失败不阻断回答：退回初稿，并告知前端审查未生效
+              console.error("[ai-chat] 三重审查失败，退回初稿:", err);
+              applied = false;
             }
           }
-          safeEnqueue(encoder.encode(`data: [DONE]\n\n`));
+
+          if (closed) {
+            safeClose();
+            return;
+          }
+
+          send({ type: "review", summary, applied });
+          send({ type: "content", content: final });
+          safeEnqueue(encoder.encode("data: [DONE]\n\n"));
           safeClose();
         } catch (err) {
           console.error("AI chat stream error:", err);
-          safeEnqueue(
-            encoder.encode(`data: ${JSON.stringify({ error: "生成失败，请稍后重试" })}\n\n`),
-          );
+          send({ type: "error", error: "生成失败，请稍后重试" });
+          safeEnqueue(encoder.encode("data: [DONE]\n\n"));
           safeClose();
         }
       },

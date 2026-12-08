@@ -22,17 +22,25 @@ Apple 式极简 × Bloomberg 数据密度。双视图（今日日报 / 今日事
 ## 🤖 让 AI 帮你搭建
 
 复制 **[`docs/quickstart-prompt.md`](docs/quickstart-prompt.md)** 里那段 prompt 发给你的智能体，
-它会自己 clone 仓库、装环境、跑通校验、出今天的第一份日报。
+它会 clone 仓库、读 `AGENTS.md`、装环境、跑体检、出今天的第一份日报。
 
-那份 prompt 是自包含的——智能体看不到你和别人的对话，所以每条踩坑记录都写在里面了。
+prompt 只有几行 —— **部署指令全在仓库的 `AGENTS.md` 第 0 节**，智能体 clone 后自动读。
+这样仓库更新时 prompt 不会过期。
 
 ## 快速开始
 
 ```bash
-# 需要 Node 20+ 和 pnpm 9+
-pnpm install
-pnpm dev        # http://localhost:3000，首屏就是空态引导
+git clone https://github.com/Kafka-Oreo/findashboard-kit.git
+cd findashboard-kit
+scripts/setup      # Windows: scripts\setup.cmd
+scripts/start      # Windows: scripts\start.cmd
 ```
+
+- `scripts/setup` 幂等：查版本 → 建 `.venv` → 装依赖 → `pnpm install` → 跑体检。
+  `--no-akshare` 跳过 akshare（快很多，但 4 个接口不可用）。
+- `scripts/doctor` 单独跑体检，20 项，退出码 `0` 全 ok / `2` 只有 warn / `3` 有 fail。
+  `--json` 给机器读，`--net` 查外部数据源。
+- `scripts/start` 端口预检（被占自动换）+ 健康检查通过才提示打开。
 
 首次打开会看到「今日日报尚未就绪」，并直接给出需要创建的文件路径与最小 JSON 示例。
 
@@ -113,7 +121,8 @@ const result = calculateTemperatureV2({
 │   ├── reports/YYYY-MM-DD.json
 │   └── events/YYYY-MM-DD.json
 ├── docs/
-│   └── data-contract.md      # ★ 数据契约（填数据前必读）
+│   ├── data-contract.md      # ★ 数据契约（填数据前必读）
+│   └── local-api.md          # ★ 29 个 API 路由调用手册（哪些要 akshare/DB/LLM）
 ├── src/
 │   ├── app/                  # 路由：/、/ai/[teacher]、/api/*
 │   ├── components/           # 业务组件
@@ -127,10 +136,24 @@ const result = calculateTemperatureV2({
 │       ├── date.ts                 # 北京时间「今天」
 │       └── temperature.ts          # 四因子情绪温度
 ├── public/                   # 仅存图标与人设头像（无行情数据）
-├── scripts/                  # 可选：Python 采集管线（akshare 参考实现）
-├── skills/                   # AI 人设 Skill 包（MIT，可替换）
+├── scripts/                  # ★ 安装入口 + Python 采集管线
+│   ├── setup / setup.cmd     #   一键安装（幂等）
+│   ├── start / start.cmd     #   一键启动（端口预检 + 健康检查）
+│   ├── doctor.mjs            #   20 项体检，退出码 0/2/3
+│   └── fetch_*.py            #   akshare 采集参考实现
+├── requirements.txt          # Python 依赖（akshare / pandas / requests）
+├── skills/                   # ★ 能力包（方法论 / 人设 / 三重审查）
+│   ├── market-sentiment-methodology/  # 情绪温度 · 主线 · 仓位映射 + 取数打分脚本
+│   ├── trend-leader-perspective/      # 马老师：视角包 + 蒸馏版 + 辩论立场
+│   ├── qian-duoduo-perspective/       # 钱多多：视角包 + 蒸馏版 + 辩论立场
+│   ├── combined-advisor/              # 双师融合框架（仅 API）
+│   ├── qian-advisor-pipeline/         # 投顾生成 + 三重审查总控
+│   ├── finance-fact-checker/          # 金融错误纠正器（8 类错误）
+│   ├── compliance-review/             # 投顾合规审查（四维度 / 四层规则）
+│   └── hallucination-guard/           # 幻觉防护（四类幻觉 / 5 级断言强度）
+├── src/config/personas.config.ts  # ★ 人设注册表（加/换人设只改这里）
 ├── DESIGN.md                 # 设计系统与禁忌清单
-└── AGENTS.md                 # AI 协作开发规范
+└── AGENTS.md                 # ★ 给 Agent 的部署与开发指南（第 0 节是部署入口）
 ```
 
 ## 换成你的领域
@@ -160,9 +183,24 @@ python3 scripts/fetch_daily_events.py 20261109  # 单日事件 → data/events/
 
 - **LLM 对话**：`.env.local` 配任意 OpenAI 兼容接口（`LLM_BASE_URL` / `LLM_API_KEY` / `LLM_MODEL`），
   支持 DeepSeek、豆包 Ark、通义、Ollama。未配置时 AI 路由返回友好提示，看板其余功能不受影响。
-- **人设笔记**：`/ai/ma`、`/ai/qian` 由当天日报数据生成（情绪拆解、板块异动、次日计划），
-  不依赖 LLM，也不会编造数字。人设定制见 `skills/` 与 `src/lib/skills/`。
+- **人设笔记**：`/ai/ma`、`/ai/qianduo` 由当天日报数据生成（情绪拆解、板块异动、次日计划），
+  不依赖 LLM，也不会编造数字。入口在首页「AI 投顾助手」下方。
+- **人设资产**：`skills/trend-leader-perspective`（马老师）、`skills/qian-duoduo-perspective`（钱多多），
+  每人两套提示词（视角包 / 蒸馏版 v3.0）。「有谁、读哪些文件」集中在
+  `src/config/personas.config.ts` —— **加自己的老师 = 丢一个目录 + 加一条配置**，
+  不用改组件、路由或类型。详见 `skills/README.md`。
 - **Wind 行情注入**（可选）：配置 `WIND_API_KEY` 后，AI 对话自动注入当日客观盘面；无 key 静默降级。
+- **三重审查**（默认开启）：AI 回答先出初稿，再依次过 **金融知识校验 → 投顾合规审查 → 幻觉防护**，
+  只把审查后的终稿给用户，审查摘要展示在气泡下方。规则来自 `skills/` 下三个审查 Skill，
+  服务端加载（`src/lib/review-skills.ts`），不下发前端。
+
+  | env | 作用 |
+  |---|---|
+  | `AI_CHAT_REVIEW=0` | 关闭生成后审查，回到直出流式（首字更快，无审查） |
+  | `REVIEW_SKILL_DEEP=1` | 审查时额外加载完整规则库（约 +60KB 上下文，更准但更慢） |
+
+  审查失败不会阻断对话：自动退回初稿，并在气泡下标注「三重审查未生效」。
+  同一套审查规则也用于**日报判断字段**的写作验收，见 `docs/agent-setup.md`。
 
 ## 常用命令
 

@@ -10,15 +10,18 @@
     python3 scripts/backtest.py collect              # 采集涨跌停历史（可断点续传）
     python3 scripts/backtest.py run                  # 用缓存 + 指数数据回测
     python3 scripts/backtest.py run --text           # 可读摘要
+    python3 scripts/backtest.py import history.csv   # 导入外部历史数据（突破 30 日上限）
 
 数据来源：
     data/index-daily.csv   指数日线（date,close,turnover）—— 来自 Wind
     data/limit-cache.json  每日涨跌停结构 —— collect 子命令用 akshare 采集
+    外部 CSV               同花顺 / Choice / 聚源导出 —— import 子命令导入
 
-已知约束：
-    **历史涨跌家数无法获取**。akshare 的 stock_market_activity_legu 只有当日数据，
-    Wind EDB 也没有该指标。因此回测中广度因子缺失，温度按剩余五个因子归一，
-    置信度上限 75%。回测结论对广度因子不成立。
+广度因子的三条补齐路径（按推荐顺序）：
+    1. **import 外部 CSV** —— 唯一能一次性拿到 60+ 交易日完整口径的办法
+    2. **每天跑一次 collect** —— 涨跌家数只有当日数据，但逐日累积能补出历史
+    3. 都不做 → 广度因子缺失，温度按剩余五因子归一，置信度上限 75%，
+       **回测结论对广度因子不成立**
 """
 
 from __future__ import annotations
@@ -29,6 +32,7 @@ import json
 import os
 import sys
 import time
+from datetime import datetime
 from typing import Any
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -43,6 +47,24 @@ RESULT_PATH = os.path.join(DATA_DIR, "backtest-result.json")
 
 THROTTLE_SECONDS = 2.5
 MAX_DAYS = 200
+
+
+def _as_int(value: Any) -> int | None:
+    try:
+        if value is None or value == "":
+            return None
+        return int(float(value))
+    except (TypeError, ValueError):
+        return None
+
+
+def _as_float(value: Any) -> float | None:
+    try:
+        if value is None or value == "":
+            return None
+        return float(value)
+    except (TypeError, ValueError):
+        return None
 
 
 # ------------------------------------------------------------------
@@ -75,8 +97,73 @@ def is_too_old(exc: Exception) -> bool:
     return "最近 30 个交易日" in str(exc) or "只能获取最近" in str(exc)
 
 
-def collect_one(ak: Any, date: str) -> dict:
-    """取单日涨跌停结构。三个池子各自独立，失败则该字段为 None。"""
+def collect_breadth(ak: Any) -> dict:
+    """当日广度：涨跌家数 + 中位数涨幅 + 大面股 + 成交额。
+
+    ⚠️ `stock_market_activity_legu` 与 `stock_zh_a_spot_em` 都**只有当日数据**，
+    历史日期取不到。所以这段只在「今天」跑 —— 目的是逐日累积出广度历史，
+    而不是回补历史。
+    """
+    out: dict[str, Any] = {
+        "advance": None,
+        "decline": None,
+        "medianChange": None,
+        "bigDropCount": None,
+        "turnover": None,
+    }
+
+    try:
+        rows_df = ak.stock_market_activity_legu()
+        rows = rows_df.to_dict("records") if rows_df is not None else []
+        if rows and "item" in rows[0]:
+            mapping = {str(r.get("item")): r.get("value") for r in rows}
+            out["advance"] = _as_int(mapping.get("上涨"))
+            out["decline"] = _as_int(mapping.get("下跌"))
+    except Exception:  # noqa: BLE001
+        pass
+
+    time.sleep(THROTTLE_SECONDS)
+
+    try:
+        rows_df = ak.stock_zh_a_spot_em()
+        rows = rows_df.to_dict("records") if rows_df is not None else []
+        changes: list[float] = []
+        big_drop = 0
+        turnover = 0.0
+        for row in rows:
+            chg = _as_float(row.get("涨跌幅"))
+            if chg is None:
+                continue
+            changes.append(chg)
+            if chg <= -7:
+                big_drop += 1
+            amount = _as_float(row.get("成交额"))
+            if amount is not None:
+                turnover += amount
+
+        if changes:
+            changes.sort()
+            mid = len(changes) // 2
+            out["medianChange"] = round(
+                changes[mid] if len(changes) % 2 else (changes[mid - 1] + changes[mid]) / 2, 3
+            )
+            out["bigDropCount"] = big_drop
+            if turnover:
+                out["turnover"] = round(turnover / 1e8, 1)
+            if out["advance"] is None:
+                out["advance"] = sum(1 for c in changes if c > 0)
+                out["decline"] = sum(1 for c in changes if c < 0)
+    except Exception:  # noqa: BLE001
+        pass
+
+    return out
+
+
+def collect_one(ak: Any, date: str, with_breadth: bool = False) -> dict:
+    """取单日涨跌停结构。三个池子各自独立，失败则该字段为 None。
+
+    `with_breadth=True` 时额外取当日广度（仅今天有意义，历史日期取不到）。
+    """
     result: dict[str, Any] = {
         "limitUp": None,
         "limitDown": None,
@@ -84,6 +171,11 @@ def collect_one(ak: Any, date: str) -> dict:
         "maxBoard": None,
         "boardDistribution": None,
         "sectorLimitUp": None,
+        "advance": None,
+        "decline": None,
+        "medianChange": None,
+        "bigDropCount": None,
+        "turnover": None,
     }
 
     rows_df = ak.stock_zt_pool_em(date=date)
@@ -116,6 +208,10 @@ def collect_one(ak: Any, date: str) -> dict:
     zb_rows = zb_df.to_dict("records") if zb_df is not None else []
     result["brokenLimit"] = len(zb_rows) if zb_rows else None
 
+    if with_breadth:
+        time.sleep(THROTTLE_SECONDS)
+        result.update(collect_breadth(ak))
+
     return result
 
 
@@ -144,10 +240,14 @@ def cmd_collect(args: argparse.Namespace) -> int:
 
     done = 0
     skipped = 0
+    today_key = datetime.now().strftime("%Y%m%d")
+    breadth_days = 0
     for date in todo:
         key = date.replace("-", "")
+        # 广度只有当日数据，所以只有「今天」才取；逐日跑 collect 才能累积出广度历史
+        with_breadth = key == today_key
         try:
-            cache[key] = collect_one(ak, key)
+            cache[key] = collect_one(ak, key, with_breadth=with_breadth)
         except Exception as exc:  # noqa: BLE001
             if is_too_old(exc):
                 skipped += 1
@@ -161,6 +261,8 @@ def cmd_collect(args: argparse.Namespace) -> int:
             print(f"\n{date} 采集失败：{type(exc).__name__}: {exc}", file=sys.stderr)
             print("已保存进度，可稍后续传。", file=sys.stderr)
             return 5
+        if with_breadth and cache[key].get("advance") is not None:
+            breadth_days += 1
         done += 1
         if done % 5 == 0 or done == len(todo) - skipped:
             save_cache(cache)
@@ -169,8 +271,204 @@ def cmd_collect(args: argparse.Namespace) -> int:
 
     save_cache(cache)
     print(f"\n采集完成：新增 {done} 天，缓存共 {len(cache)} 天，跳过超期 {skipped} 天。")
+    if breadth_days:
+        print(f"已取得当日广度（涨跌家数/中位数涨幅/大面股）。每天跑一次 collect 即可累积广度历史。")
+    else:
+        print("本次未取得广度数据（只有今天能取）。广度因子缺失时置信度上限 75%。")
     if skipped:
         print("超期日期需要其他数据源（同花顺 / Choice / 聚源导出），或每天跑一次 collect 逐日累积。")
+    return 0
+
+
+# ------------------------------------------------------------------
+# 外部历史数据导入
+# ------------------------------------------------------------------
+
+# 表头别名：同花顺 / Choice / 聚源导出的列名各不相同，全部归一到内部字段名
+COLUMN_ALIASES: dict[str, list[str]] = {
+    "date": ["date", "日期", "trade_date", "交易日期", "时间"],
+    "advance": ["advance", "上涨家数", "上涨", "up", "upcount"],
+    "decline": ["decline", "下跌家数", "下跌", "down", "downcount"],
+    "medianChange": ["medianchange", "median_change", "median", "中位数涨跌幅", "中位数涨幅", "个股中位数涨跌幅"],
+    "limitUp": ["limitup", "limit_up", "涨停家数", "涨停", "涨停数"],
+    "limitDown": ["limitdown", "limit_down", "跌停家数", "跌停", "跌停数"],
+    "brokenLimit": ["brokenlimit", "broken_limit", "broken", "炸板家数", "炸板", "炸板数"],
+    "bigDropCount": ["bigdropcount", "big_drop", "bigdrop", "大面股", "大跌家数", "跌幅7%以上家数"],
+    "maxBoard": ["maxboard", "max_board", "最高连板", "连板高度", "最高板"],
+    "turnover": ["turnover", "成交额", "amount", "成交金额"],
+    "close": ["close", "收盘", "收盘价", "指数收盘", "上证收盘"],
+    "boardDistribution": ["boarddistribution", "board_distribution", "连板分布"],
+}
+
+# 需要写进 limit-cache.json 的字段
+CACHE_FIELDS = [
+    "advance", "decline", "medianChange", "limitUp", "limitDown",
+    "brokenLimit", "bigDropCount", "maxBoard", "turnover",
+]
+
+
+def normalize_header(name: str) -> str:
+    """表头归一：去 BOM、去空白、去单位括号、小写。"""
+    text = name.replace("\ufeff", "").strip().lower()
+    for sep in ("(", "（", "[", "【"):
+        if sep in text:
+            text = text.split(sep)[0]
+    return text.replace(" ", "").replace("_", "").replace("-", "")
+
+
+def map_headers(fieldnames: list[str]) -> dict[str, str]:
+    """CSV 表头 → 内部字段名。返回 {内部字段: 原始列名}。"""
+    normalized = {normalize_header(f): f for f in fieldnames if f}
+    mapping: dict[str, str] = {}
+    for internal, aliases in COLUMN_ALIASES.items():
+        for alias in aliases:
+            key = normalize_header(alias)
+            if key in normalized:
+                mapping[internal] = normalized[key]
+                break
+    return mapping
+
+
+def parse_board_distribution(raw: str) -> dict[str, int] | None:
+    """连板分布支持 JSON（{"1":31,"2":12}）或 `1:31;2:12` 两种写法。"""
+    text = raw.strip()
+    if not text:
+        return None
+    try:
+        parsed = json.loads(text)
+        if isinstance(parsed, dict):
+            return {str(k): int(v) for k, v in parsed.items() if _as_int(v) is not None}
+    except (ValueError, TypeError):
+        pass
+    out: dict[str, int] = {}
+    for part in text.replace(",", ";").split(";"):
+        if ":" not in part:
+            continue
+        k, _, v = part.partition(":")
+        count = _as_int(v)
+        if count is not None:
+            out[k.strip()] = count
+    return out or None
+
+
+def cmd_import(args: argparse.Namespace) -> int:
+    """把外部历史 CSV 合并进 limit-cache.json（与 index-daily.csv）。
+
+    这是突破 akshare 30 个交易日上限、补齐广度因子的唯一现实路径。
+    """
+    path = args.path
+    if not os.path.exists(path):
+        print(f"错误：文件不存在 {path}", file=sys.stderr)
+        return 2
+
+    with open(path, "r", encoding="utf-8-sig", newline="") as f:
+        reader = csv.DictReader(f)
+        if not reader.fieldnames:
+            print("错误：CSV 没有表头", file=sys.stderr)
+            return 2
+        mapping = map_headers(list(reader.fieldnames))
+        rows = list(reader)
+
+    if "date" not in mapping:
+        print(
+            f"错误：找不到日期列。已识别的列：{sorted(mapping)}\n"
+            f"原始表头：{reader.fieldnames}",
+            file=sys.stderr,
+        )
+        return 2
+
+    missing_cols = [c for c in CACHE_FIELDS if c not in mapping]
+    if len(missing_cols) == len(CACHE_FIELDS):
+        print("错误：除日期外没有识别到任何可用字段。", file=sys.stderr)
+        print(f"原始表头：{reader.fieldnames}", file=sys.stderr)
+        print("支持字段：" + "、".join(COLUMN_ALIASES), file=sys.stderr)
+        return 2
+
+    cache = load_cache()
+    index_rows = load_index()
+    index_by_date = {row["date"]: row for row in index_rows}
+
+    added = 0
+    updated = 0
+    index_added = 0
+    skipped = 0
+
+    for row in rows:
+        raw_date = (row.get(mapping["date"]) or "").strip()
+        if not raw_date:
+            skipped += 1
+            continue
+        digits = "".join(ch for ch in raw_date if ch.isdigit())
+        if len(digits) < 8:
+            skipped += 1
+            continue
+        compact = digits[:8]
+        iso = f"{compact[:4]}-{compact[4:6]}-{compact[6:8]}"
+
+        entry = cache.get(compact, {})
+        before = dict(entry)
+        for field in CACHE_FIELDS:
+            col = mapping.get(field)
+            if not col:
+                continue
+            value = row.get(col)
+            if field == "turnover":
+                number = _as_float(value)
+                # 元 → 亿元
+                if number is not None and number > 1e6:
+                    number = round(number / 1e8, 1)
+                entry[field] = number
+            elif field == "medianChange":
+                entry[field] = _as_float(value)
+            else:
+                entry[field] = _as_int(value)
+
+        if "boardDistribution" in mapping:
+            dist = parse_board_distribution(row.get(mapping["boardDistribution"]) or "")
+            if dist:
+                entry["boardDistribution"] = dist
+
+        entry["source"] = "external"
+        cache[compact] = entry
+        if before:
+            updated += 1
+        else:
+            added += 1
+
+        # 指数收盘价：回测算次日收益要用
+        if "close" in mapping:
+            close = _as_float(row.get(mapping["close"]))
+            if close is not None:
+                turnover_value = entry.get("turnover")
+                if turnover_value is None:
+                    turnover_value = index_by_date.get(iso, {}).get("turnover", 0.0)
+                if iso in index_by_date:
+                    index_by_date[iso]["close"] = close
+                else:
+                    index_by_date[iso] = {"date": iso, "close": close, "turnover": turnover_value or 0.0}
+                    index_added += 1
+
+    save_cache(cache)
+
+    if index_added or "close" in mapping:
+        merged = sorted(index_by_date.values(), key=lambda r: r["date"])
+        with open(INDEX_PATH, "w", encoding="utf-8", newline="") as f:
+            writer = csv.DictWriter(f, fieldnames=["date", "close", "turnover"])
+            writer.writeheader()
+            for row in merged:
+                writer.writerow(row)
+
+    breadth_days = sum(
+        1 for v in cache.values()
+        if v.get("advance") is not None or v.get("medianChange") is not None
+    )
+    print(f"导入完成：新增 {added} 天，更新 {updated} 天，跳过 {skipped} 行（日期无法解析）")
+    print(f"缓存共 {len(cache)} 天，其中 {breadth_days} 天有广度数据")
+    if index_added:
+        print(f"指数日线新增 {index_added} 天")
+    if missing_cols:
+        print(f"CSV 未提供这些字段（保持缺失，不影响运行）：{'、'.join(missing_cols)}")
+    print("\n下一步：python3 scripts/backtest.py run --text")
     return 0
 
 
@@ -190,6 +488,19 @@ def load_index() -> list[dict]:
             "turnover": round(float(row["turnover"]) / 1e8, 1),
         })
     return out
+
+
+def _promotion(prev: dict, now: dict, from_key: str, to_key: str) -> float | None:
+    """N 进 N+1 晋级率 = 今日 (N+1) 板家数 / 昨日 N 板家数。
+
+    连板分布的 key 是 "1"~"5" 与 "6+"，所以只能算到 4进5；
+    5进6 被 "6+" 桶合并，无法还原，不算。
+    """
+    base = sum(v for k, v in prev.items() if k == from_key)
+    if base <= 0:
+        return None
+    nxt = sum(v for k, v in now.items() if k == to_key)
+    return round(nxt / base, 3)
 
 
 def build_snapshots(cache: dict[str, dict], index: list[dict]) -> list[tuple[str, dict, float | None]]:
@@ -213,7 +524,8 @@ def build_snapshots(cache: dict[str, dict], index: list[dict]) -> list[tuple[str
             nxt = by_date[dates[i + 1]]
             next_ret = (nxt["close"] - idx["close"]) / idx["close"] * 100
 
-        turnover = idx["turnover"]
+        # 成交额优先用外部导入/当日采集的数值，其次用指数 CSV
+        turnover = (day or {}).get("turnover") or idx["turnover"]
         turnover_series.append(turnover)
         if day and day.get("limitUp") is not None:
             limit_up_series.append(day["limitUp"])
@@ -228,28 +540,46 @@ def build_snapshots(cache: dict[str, dict], index: list[dict]) -> list[tuple[str
         )
 
         promotion = None
+        promo34 = None
+        promo45 = None
         if day and prev_dist and day.get("boardDistribution"):
-            prev_two = sum(v for k, v in prev_dist.items() if k == "2")
-            now_three = sum(v for k, v in day["boardDistribution"].items() if k == "3")
-            if prev_two > 0:
-                promotion = round(now_three / prev_two, 3)
+            now_dist = day["boardDistribution"]
+            promotion = _promotion(prev_dist, now_dist, "2", "3")
+            promo34 = _promotion(prev_dist, now_dist, "3", "4")
+            promo45 = _promotion(prev_dist, now_dist, "4", "5")
+
+        # 广度：外部导入或当日采集才有；历史日期一律缺失
+        day_breadth: dict[str, Any] = {}
+        if day:
+            for field in ("advance", "decline", "medianChange"):
+                value = day.get(field)
+                if value is not None:
+                    day_breadth[field] = value
+
+        missing_notes: list[str] = []
+        if not day_breadth.get("medianChange") and not (
+            day_breadth.get("advance") is not None and day_breadth.get("decline") is not None
+        ):
+            missing_notes.append("breadth（该日无涨跌家数与中位数涨幅）")
 
         snap = {
             "meta": {
                 "date": date,
                 "source": "backtest",
                 "prevTemp": temps[-1] if temps else None,
-                "missing": ["breadth（历史涨跌家数无数据源）"],
+                "missing": missing_notes,
             },
-            "breadth": {},
+            "breadth": day_breadth,
             "limits": {
                 "limitUp": (day or {}).get("limitUp"),
                 "limitDown": (day or {}).get("limitDown"),
                 "brokenLimit": (day or {}).get("brokenLimit"),
-                "bigDropCount": None,
+                "bigDropCount": (day or {}).get("bigDropCount"),
                 "maxBoard": (day or {}).get("maxBoard"),
                 "boardDistribution": (day or {}).get("boardDistribution"),
                 "promotion2to3": promotion,
+                "promotion3to4": promo34,
+                "promotion4to5": promo45,
             },
             "volume": {"turnover": turnover, "turnoverMa20": turnover_ma20},
             "funds": {},
@@ -346,18 +676,35 @@ def run_backtest() -> dict:
     strategy = sum((r["position"] / 10) * r["nextReturn"] for r in usable if r["position"] is not None)
     buy_hold = sum(rets)
 
+    breadth_days = sum(
+        1 for _, snap, _ in rows
+        if snap["breadth"].get("advance") is not None or snap["breadth"].get("medianChange") is not None
+    )
+    constraints: list[str] = []
+    if breadth_days == 0:
+        constraints.append("广度因子全程缺失（无涨跌家数与中位数涨幅），置信度上限 75%")
+        constraints.append("回测结论对广度因子不成立")
+    elif breadth_days < len(rows):
+        constraints.append(
+            f"广度因子只有 {breadth_days}/{len(rows)} 天可用，其余日期按五因子归一"
+        )
+    else:
+        constraints.append("广度因子全程可用，本次回测口径完整")
+    constraints.append("指数用上证指数，量能因子用沪市成交额（比值口径，量纲一致）")
+    constraints.append("未计入交易成本与滑点")
+    if len(usable) < 60:
+        constraints.append(
+            f"可用样本 {len(usable)} 天，少于校准所需的 60 个交易日 —— 只能做方向性检查，不能校准阈值"
+        )
+
     return {
         "meta": {
             "days": len(records),
             "usableDays": len(usable),
             "dateRange": [records[0]["date"], records[-1]["date"]] if records else None,
             "cachedDays": len(cache),
-            "constraints": [
-                "历史涨跌家数无数据源，广度因子全程缺失，置信度上限 75%",
-                "回测结论对广度因子不成立",
-                "指数用上证指数，量能因子用沪市成交额（比值口径，量纲一致）",
-                "未计入交易成本与滑点",
-            ],
+            "breadthDays": breadth_days,
+            "constraints": constraints,
         },
         "levelStats": level_stats,
         "phaseStats": phase_stats,
@@ -444,9 +791,14 @@ def main() -> int:
     p_run = sub.add_parser("run", help="执行回测")
     p_run.add_argument("--text", action="store_true", help="可读摘要")
 
+    p_import = sub.add_parser("import", help="导入外部历史 CSV（突破 30 日上限、补齐广度）")
+    p_import.add_argument("path", help="CSV 路径（同花顺 / Choice / 聚源导出）")
+
     args = parser.parse_args()
     if args.command == "collect":
         return cmd_collect(args)
+    if args.command == "import":
+        return cmd_import(args)
     return cmd_run(args)
 
 

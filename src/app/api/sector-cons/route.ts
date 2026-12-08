@@ -1,6 +1,28 @@
 import { NextRequest, NextResponse } from "next/server";
 import { execSync } from "child_process";
 import path from "path";
+import { resolvePythonForShell } from "@/lib/python";
+
+/** fetch_sector_cons_multi.py 输出的单只成分股 */
+interface SectorStock {
+  name: string;
+  code: string;
+  change: number;
+}
+
+/** fetch_sector_cons_multi.py 的整体输出 */
+interface MultiSourceResult {
+  success: boolean;
+  stocks?: SectorStock[];
+  error?: string;
+  errors?: string[];
+  matchedName?: string;
+  changePercent?: number;
+  upCount?: number;
+  downCount?: number;
+  totalCount?: number;
+  dataSource?: string;
+}
 
 /**
  * 板块成份股实时行情 API — 多源免费行情接口轮询
@@ -136,9 +158,9 @@ export async function GET(request: NextRequest) {
       "scripts",
       "fetch_sector_cons_multi.py"
     );
-    const multiCmd = `python3 "${multiScript}" "${normalizedSector}" "${expectedChange}"`;
+    const multiCmd = `${resolvePythonForShell()} "${multiScript}" "${normalizedSector}" "${expectedChange}"`;
 
-    let lastError: any = null;
+    let lastError: string | null = null;
 
     try {
       console.log(`[sector-cons][多源] 调用多源行情脚本...`);
@@ -156,7 +178,7 @@ export async function GET(request: NextRequest) {
       }
 
       const jsonStr = lines.slice(jsonStart).join("\n");
-      const result = JSON.parse(jsonStr);
+      const result = JSON.parse(jsonStr) as MultiSourceResult;
 
       if (!result.success || !result.stocks || result.stocks.length === 0) {
         lastError = result.error || result.errors?.[0] || "多源脚本无有效数据";
@@ -165,9 +187,7 @@ export async function GET(request: NextRequest) {
       }
 
       // 按涨跌幅从高到低排序（A股红涨绿跌惯例）
-      const sortedStocks = [...result.stocks].sort(
-        (a: any, b: any) => b.change - a.change
-      );
+      const sortedStocks = [...result.stocks].sort((a, b) => b.change - a.change);
 
       console.log(
         `[sector-cons][多源] 成功！数据源: ${result.dataSource || "未知"}，个股数: ${sortedStocks.length}`
@@ -175,11 +195,11 @@ export async function GET(request: NextRequest) {
       const upCount =
         typeof result.upCount === "number"
           ? result.upCount
-          : sortedStocks.filter((s: any) => s.change > 0).length;
+          : sortedStocks.filter((s) => s.change > 0).length;
       const downCount =
         typeof result.downCount === "number"
           ? result.downCount
-          : sortedStocks.filter((s: any) => s.change < 0).length;
+          : sortedStocks.filter((s) => s.change < 0).length;
 
       return NextResponse.json({
         success: true,
@@ -197,9 +217,11 @@ export async function GET(request: NextRequest) {
         sourceNote: "多源免费行情接口，已禁用历史缓存",
         timestamp: Date.now(),
       });
-    } catch (multiError: any) {
-      lastError = multiError.message || String(multiError);
-      console.error(`[sector-cons][多源] 多源脚本异常:`, multiError.message || multiError);
+    } catch (multiError: unknown) {
+      const message =
+        multiError instanceof Error ? multiError.message : String(multiError);
+      lastError = message;
+      console.error(`[sector-cons][多源] 多源脚本异常:`, message);
       // 多源失败后不再回退到缓存，直接返回错误
       // （严格遵守规范：禁止读取本地缓存、历史隔日行情）
     }

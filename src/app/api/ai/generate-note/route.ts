@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { loadReport } from '@/lib/data/report-store';
 import { resolveTemperature } from '@/lib/temperature';
+import { findPersona, resolvePersonaId } from '@/config/personas.config';
 import type { ReportData } from '@/lib/types';
 
 export const dynamic = 'force-dynamic';
@@ -148,8 +149,15 @@ export async function POST(request: NextRequest) {
     if (!teacher || !date) {
       return NextResponse.json({ error: '缺少必要参数：teacher 和 date' }, { status: 400 });
     }
-    if (teacher !== 'ma' && teacher !== 'qian') {
-      return NextResponse.json({ error: '未知的老师类型' }, { status: 400 });
+    const persona = findPersona(resolvePersonaId(teacher));
+    if (!persona) {
+      return NextResponse.json({ error: `未注册的人设：${teacher}` }, { status: 400 });
+    }
+    if (!persona.noteTemplate) {
+      return NextResponse.json(
+        { error: `${persona.name} 暂无笔记模板（personas.config.ts 未声明 noteTemplate）` },
+        { status: 400 },
+      );
     }
 
     const { data: report, issues, file } = await loadReport(date);
@@ -157,11 +165,16 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: '未找到当日数据', issues, file }, { status: 404 });
     }
 
-    const content = teacher === 'ma' ? maNote(report) : qianNote(report);
+    const content = persona.noteTemplate === 'ma' ? maNote(report) : qianNote(report);
 
     return NextResponse.json({
       success: true,
-      data: { teacher, date, content, timestamp: new Date().toISOString() },
+      data: {
+        teacher: persona.id,
+        date,
+        content,
+        timestamp: new Date().toISOString(),
+      },
     });
   } catch (error) {
     console.error('生成笔记失败:', error);

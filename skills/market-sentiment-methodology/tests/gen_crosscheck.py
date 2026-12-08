@@ -104,6 +104,38 @@ CASES: list[tuple[str, dict]] = [
         "全空",
         {"breadth": {}, "limits": {}, "volume": {}, "history": {}},
     ),
+    (
+        "多级晋级率齐备",
+        {
+            "breadth": {"advance": 2600, "decline": 1800, "medianChange": 0.4},
+            "limits": {"limitUp": 58, "limitDown": 6, "brokenLimit": 9, "maxBoard": 5,
+                       "promotion2to3": 0.45, "promotion3to4": 0.5, "promotion4to5": 0.4,
+                       "bigDropCount": 25},
+            "volume": {"turnover": 20000, "turnoverMa20": 18500},
+            "history": {"limitUpMa20": 48},
+        },
+    ),
+    (
+        "接力断层",
+        {
+            "breadth": {"advance": 2100, "decline": 2300, "medianChange": -0.1},
+            "limits": {"limitUp": 46, "limitDown": 9, "brokenLimit": 14, "maxBoard": 6,
+                       "promotion2to3": 0.7, "promotion3to4": 0.2, "promotion4to5": 0.1,
+                       "bigDropCount": 40},
+            "volume": {"turnover": 17500, "turnoverMa20": 18000},
+            "history": {"limitUpMa20": 45},
+        },
+    ),
+    (
+        "仅高级别晋级率",
+        {
+            "breadth": {"advance": 2200, "decline": 2100, "medianChange": 0.1},
+            "limits": {"limitUp": 50, "limitDown": 8, "brokenLimit": 11, "maxBoard": 4,
+                       "promotion3to4": 0.55, "promotion4to5": 0.5},
+            "volume": {"turnover": 19000, "turnoverMa20": 18000},
+            "history": {"limitUpMa20": 46},
+        },
+    ),
 ]
 
 
@@ -125,6 +157,8 @@ def main() -> int:
                 "bigDropCount": snap["limits"].get("bigDropCount"),
                 "maxBoard": snap["limits"].get("maxBoard"),
                 "promotion2to3": snap["limits"].get("promotion2to3"),
+                "promotion3to4": snap["limits"].get("promotion3to4"),
+                "promotion4to5": snap["limits"].get("promotion4to5"),
                 "turnover": snap["volume"].get("turnover"),
                 "turnoverMa20": snap["volume"].get("turnoverMa20"),
                 "limitUpMa20": snap["history"].get("limitUpMa20"),

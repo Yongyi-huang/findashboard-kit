@@ -13,6 +13,7 @@ import cron, { type ScheduledTask } from 'node-cron';
 import { exec } from 'child_process';
 import { promisify } from 'util';
 import path from 'path';
+import { resolvePythonForShell } from './python';
 import fs from 'fs';
 
 const execAsync = promisify(exec);
@@ -240,7 +241,7 @@ class DailyEventsScheduler {
     try {
       const scriptPath = path.join(process.cwd(), 'scripts', 'fetch_daily_events.py');
 
-      const { stdout, stderr } = await execAsync(`python3 "${scriptPath}" ${targetDate}`, {
+      const { stdout, stderr } = await execAsync(`${resolvePythonForShell()} "${scriptPath}" ${targetDate}`, {
         timeout: 120 * 1000,
         env: { ...process.env },
       });

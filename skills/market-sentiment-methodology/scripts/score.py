@@ -54,6 +54,32 @@ PHASE_COLD = -40         # 什么温度算"低位"
 # 历史分位所需最小样本
 PERCENTILE_MIN_SAMPLES = 20
 
+# 连板因子里的晋级率：每级 (零轴, 满分)。**经验初始值，未回测。**
+# 级别越高，基数越小、晋级率中枢越低，所以零轴逐级下移。
+PROMO_LEVELS = {
+    "2to3": (0.35, 0.70),
+    "3to4": (0.30, 0.60),
+    "4to5": (0.25, 0.50),
+}
+
+# 哪些级别参与**温度计算**。默认只用 2to3。
+#
+# 为什么默认不把 3进4 / 4进5 算进温度：
+#   六档阈值本身已是未回测的经验值，再叠两个同样未回测的晋级率零轴，
+#   偏差会叠加而不是抵消。正确顺序是先用 backtest 积累数据校准 2to3，
+#   再打开更多级别。
+#
+# 打开方式：改成 ("2to3", "3to4", "4to5")，并**同步改**
+#   src/lib/temperature.ts 的 BOARD_PROMO_ENABLED，然后重跑
+#   python3 tests/gen_crosscheck.py 与 npx tsx tests/crosscheck.ts。
+#
+# 不打开也不等于盲区：各级晋级率仍会算出来放进 `relay` 字段，
+# 断层时 build_warnings 会给警告。
+BOARD_PROMO_ENABLED = ("2to3",)
+
+# 接力断层判定：高级别晋级率低于低级别的这个比例即视为断层
+RELAY_BREAK_RATIO = 0.5
+
 # 板块四维权重
 SECTOR_WEIGHTS = {
     "change": 0.30,      # 当日涨幅
@@ -174,8 +200,22 @@ def factor_broken(snap: dict) -> tuple[float | None, str]:
     return score, f"炸板率 {rate * 100:.1f}%（{broken:.0f} 炸 / {limit_up + broken:.0f} 触及涨停）"
 
 
+def promo_rates(snap: dict) -> dict[str, float | None]:
+    """各级晋级率原始值（0~1）。缺失记 None，不记 0。"""
+    limits = snap.get("limits") if isinstance(snap.get("limits"), dict) else {}
+    return {
+        "2to3": num(limits.get("promotion2to3")),
+        "3to4": num(limits.get("promotion3to4")),
+        "4to5": num(limits.get("promotion4to5")),
+    }
+
+
 def factor_board(snap: dict) -> tuple[float | None, str]:
-    """连板：最高板高度分 与 2进3 晋级率分 的平均。"""
+    """连板：最高板高度分 与 启用级别的晋级率分 的平均。
+
+    只有 BOARD_PROMO_ENABLED 里的级别参与打分；其余级别照样算出来，
+    放进 `relay` 诊断字段（见 promo_rates / relay_diagnosis）。
+    """
     parts: list[float] = []
     notes: list[str] = []
 
@@ -185,15 +225,54 @@ def factor_board(snap: dict) -> tuple[float | None, str]:
         parts.append(clamp((max_board - 3) / 3, -1, 1))
         notes.append(f"最高 {max_board:.0f} 板")
 
-    promo = num(dig(snap, "limits", "promotion2to3"))
-    if promo is not None:
-        # 2进3 晋级率 35% 为零轴，70% 满分
-        parts.append(clamp((promo - 0.35) / 0.35, -1, 1))
-        notes.append(f"2进3 晋级率 {promo * 100:.0f}%")
+    rates = promo_rates(snap)
+    for key in BOARD_PROMO_ENABLED:
+        rate = rates.get(key)
+        zero, full = PROMO_LEVELS[key]
+        if rate is None:
+            continue
+        parts.append(clamp((rate - zero) / (full - zero), -1, 1))
+        label = key.replace("to", "进")
+        notes.append(f"{label} 晋级率 {rate * 100:.0f}%")
 
     if not parts:
         return None, "缺少连板数据"
     return sum(parts) / len(parts), "、".join(notes)
+
+
+def relay_diagnosis(snap: dict) -> dict:
+    """接力诊断：各级晋级率 + 是否存在高位断层。
+
+    高度行情里 2进3 高而 3进4/4进5 塌陷，说明接力资金只敢做低位、
+    不敢接高位 —— 这是「高度有天花板」的早期信号，温度本身看不到。
+    """
+    rates = promo_rates(snap)
+    available = {k: v for k, v in rates.items() if v is not None}
+
+    breaks: list[str] = []
+    order = ["2to3", "3to4", "4to5"]
+    for i in range(len(order) - 1):
+        low, high = order[i], order[i + 1]
+        low_v, high_v = rates.get(low), rates.get(high)
+        if low_v is None or high_v is None:
+            continue
+        if high_v < low_v * RELAY_BREAK_RATIO:
+            breaks.append(
+                f"{low.replace('to', '进')} {low_v * 100:.0f}% → "
+                f"{high.replace('to', '进')} {high_v * 100:.0f}%"
+            )
+
+    return {
+        "rates": rates,
+        "available": sorted(available),
+        "breaks": breaks,
+        "enabled": list(BOARD_PROMO_ENABLED),
+        "note": (
+            "3进4 / 4进5 默认不参与温度计算（BOARD_PROMO_ENABLED），仅作诊断"
+            if len(BOARD_PROMO_ENABLED) < 3
+            else "全部级别均参与温度计算"
+        ),
+    }
 
 
 def factor_limit_down(snap: dict) -> tuple[float | None, str]:
@@ -327,18 +406,28 @@ def temperature_v1(snap: dict) -> dict:
     up_score = min(limit_up / 2, 30)
     down_score = -min(limit_down / 2, 30)
     board_score = min(max_board * 4, 20)
-    # 显式四舍五入（half-up），与 TypeScript 的 Math.round 对齐。
+
+    # 先逐项 round1 再求和 —— 必须与 TypeScript 的 calculateTemperature 顺序一致。
+    # 顺序不同会分叉：TS 是 round1(ratio)+round1(up)+round1(down)+round1(board)，
+    # 若这里用未舍入值求和，遇到 .5 边界会算出不同整数
+    # （实测：未舍入 36.45 → 36，TS 逐项舍入后 36.5 → 37）。
+    ratio_r = round1(clamp(ratio, -45, 45))
+    up_r = round1(up_score)
+    down_r = round1(down_score)
+    board_r = round1(board_score)
+
+    # 最终取整用显式 half-up，与 TS 的 Math.round 对齐。
     # Python 内置 round() 是银行家舍入，遇到 .5 会与 TS 分叉。
-    raw = clamp(ratio + up_score + down_score + board_score, -80, 100)
+    raw = clamp(ratio_r + up_r + down_r + board_r, -80, 100)
     score = int(math.floor(raw + 0.5))
 
     return {
         "score": score,
         "breakdown": {
-            "ratio": round1(ratio),
-            "limitUp": round1(up_score),
-            "limitDown": round1(down_score),
-            "board": round1(board_score),
+            "ratio": ratio_r,
+            "limitUp": up_r,
+            "limitDown": down_r,
+            "board": board_r,
         },
     }
 
@@ -581,6 +670,7 @@ def build_report(snap: dict) -> dict:
     ph = phase(temp, mom)
     sectors = score_sectors(snap)
     v1 = temperature_v1(snap)
+    relay = relay_diagnosis(snap)
 
     missing_fields = snap.get("meta", {}).get("missing")
     if not isinstance(missing_fields, list):
@@ -590,7 +680,7 @@ def build_report(snap: dict) -> dict:
         "meta": {
             "date": dig(snap, "meta", "date"),
             "generatedBy": "score.py",
-            "version": "1.0.0",
+            "version": "1.1.0",
             "inputMissing": missing_fields,
         },
         "temperature": temp,
@@ -598,13 +688,101 @@ def build_report(snap: dict) -> dict:
         "momentum": mom,
         "percentile": pct,
         "phase": ph,
+        "relay": relay,
         "sectors": sectors,
         "verdict": verdict(temp, ph, sectors),
-        "warnings": build_warnings(temp, pct, ph, sectors),
+        "warnings": build_warnings(temp, pct, ph, sectors, relay, snap),
     }
 
 
-def build_warnings(temp: dict, pct: dict, ph: dict, sectors: list[dict]) -> list[str]:
+def detect_regime_risks(snap: dict, temp: dict) -> list[str]:
+    """失效场景的启发式检测。
+
+    boundaries.md 第三节列了五类会让方法失效的场景。这里把其中能自动识别的
+    四类做成运行时警告（第五类「新股/次新主导」需要板块口径，snapshot 里没有，
+    只能靠人工判断）。
+    """
+    risks: list[str] = []
+    breakdown = temp.get("breakdown") or {}
+
+    # ① 流动性枯竭 / 熔断级：所有可用因子同时打满或打零 → 区分度归零
+    scores = [
+        abs(item["score"]) / 100
+        for item in breakdown.values()
+        if isinstance(item, dict) and item.get("score") is not None
+    ]
+    if len(scores) >= 4 and all(s >= 0.95 for s in scores):
+        risks.append(
+            "疑似流动性枯竭/熔断级行情：可用因子同时打满或打零，区分度归零。"
+            "此时应停止使用情绪指标。"
+        )
+
+    median = num(dig(snap, "breadth", "medianChange"))
+    limit_up = num(dig(snap, "limits", "limitUp"))
+    limit_down = num(dig(snap, "limits", "limitDown"))
+    broken = num(dig(snap, "limits", "brokenLimit"))
+
+    # ② 政策驱动的单日暴涨暴跌：广度极端 + 涨跌停极端 + 炸板率极低
+    if median is not None and abs(median) >= 3.0:
+        extreme_limits = (limit_up is not None and limit_up >= 100) or (
+            limit_down is not None and limit_down >= 60
+        )
+        low_broken = False
+        if broken is not None and limit_up is not None and (limit_up + broken) > 0:
+            low_broken = broken / (limit_up + broken) <= 0.10
+        if extreme_limits and low_broken:
+            risks.append(
+                "疑似政策驱动的单日极端行情：涨跌停结构被行政力量扭曲，"
+                "炸板率与晋级率失去意义。应降低情绪权重，看政策持续性而非情绪。"
+            )
+
+    # ③ 极端缩量阴跌：量能萎缩 + 涨停低位 + 温度偏冷
+    turnover = num(dig(snap, "volume", "turnover"))
+    turnover_ma20 = num(dig(snap, "volume", "turnoverMa20"))
+    score = temp.get("score")
+    if (
+        turnover is not None
+        and turnover_ma20 is not None
+        and turnover_ma20 > 0
+        and turnover / turnover_ma20 <= 0.6
+        and limit_up is not None
+        and limit_up <= 20
+        and score is not None
+        and score <= 10
+    ):
+        risks.append(
+            "疑似极端缩量阴跌：涨停家数低位且量能萎缩，情绪指标会长期偏冷但市场未必见底。"
+            "应结合估值与宏观，不靠情绪抄底。"
+        )
+
+    # ④ 指数与个股背离：中位数涨幅与指数涨跌幅方向相反且差距够大
+    indices = snap.get("indices")
+    if isinstance(indices, list) and median is not None:
+        for item in indices:
+            if not isinstance(item, dict):
+                continue
+            index_change = num(item.get("change"))
+            if index_change is None:
+                continue
+            if index_change * median < 0 and abs(index_change - median) >= 1.5:
+                risks.append(
+                    f"指数与个股背离：{item.get('name') or '指数'} {index_change:+.2f}% "
+                    f"而个股中位数 {median:+.2f}%。权重股扭曲了指数，"
+                    "应以中位数涨幅而非指数涨跌判断赚钱效应。"
+                )
+            break
+
+    return risks
+
+
+def build_warnings(
+    temp: dict,
+    pct: dict,
+    ph: dict,
+    sectors: list[dict],
+    relay: dict | None = None,
+    snap: dict | None = None,
+) -> list[str]:
     warnings: list[str] = []
     conf = temp.get("confidence") or 0
     if conf < 1:
@@ -618,6 +796,13 @@ def build_warnings(temp: dict, pct: dict, ph: dict, sectors: list[dict]) -> list
         warnings.append("缺少板块数据，无法识别主线。")
     if temp.get("score") is not None and temp["score"] >= 60:
         warnings.append("温度处于过热区间，追高风险显著。")
+    if relay and relay.get("breaks"):
+        warnings.append(
+            "接力断层：" + "；".join(relay["breaks"])
+            + "。高位接力意愿不足，连板高度可能有天花板。"
+        )
+    if snap is not None:
+        warnings.extend(detect_regime_risks(snap, temp))
     return warnings
 
 

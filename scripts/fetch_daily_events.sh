@@ -18,7 +18,9 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PROJECT_DIR="$(dirname "$SCRIPT_DIR")"
 PUBLIC_DIR="$PROJECT_DIR/public"
 EVENTS_DIR="$PUBLIC_DIR/daily-events"
-LOG_DIR="/app/work/logs/bypass"
+# 注意：原先写死 /app/work/logs/bypass（容器内路径），在普通机器上
+# mkdir 会因无权限失败，导致整个脚本 set -e 退出。改为项目内 logs/。
+LOG_DIR="$PROJECT_DIR/logs"
 
 # 日期参数
 TARGET_DATE="${1:-$(date +%Y%m%d)}"

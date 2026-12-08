@@ -69,10 +69,23 @@ knowledge_base:
 ② 打分      python3 scripts/score.py snap.json --text
 ③ 解读      依据脚本输出撰写日报，必须带上 confidence、warnings、失效条件
 ④ 自检      对照 methodology/decision-rules.md 与 boundaries.md 逐项检查
+⑤ 审查      判断字段过三重审查（见下），通过后才算交付
 ```
 
 ⚠️ **取数必须在收盘后（15:00 之后）执行。** 涨跌家数接口返回的是盘中数据，
 脚本会在 `meta.warnings` 里警告，但别等到写日报时才发现。
+
+### 第 ⑤ 步：解读内容必须过三重审查
+
+本 Skill 只管「数字对不对」，**不管「话说得对不对、合不合规、有没有编」**。
+解读部分（主副标题、催化、策略、方向、两位分析师观点）写完后，必须依次过：
+
+1. `../finance-fact-checker/SKILL.md` —— 8 类金融错误
+2. `../compliance-review/SKILL.md` —— 个股推荐 / 收益承诺 / 诱导交易 / 风险揭示不足
+3. `../hallucination-guard/SKILL.md` —— 虚构数据 / 政策 / 机构观点 / 时间幻觉
+
+总控与串联顺序见 `../qian-advisor-pipeline/SKILL.md`。
+**结构合格 ≠ 内容合格**：生成器的 `check` 只查字段齐全与 TODO 残留，不审内容。
 
 先跑一次离线自检确认环境正常：
 

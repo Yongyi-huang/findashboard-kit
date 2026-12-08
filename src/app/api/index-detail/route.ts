@@ -3,6 +3,7 @@ import { exec } from "child_process";
 import path from "path";
 import { promisify } from "util";
 import fs from "fs";
+import { resolvePythonForShell } from "@/lib/python";
 
 const execAsync = promisify(exec);
 
@@ -17,8 +18,19 @@ const INDEX_NAMES = [
 ];
 
 // 简单内存缓存（5分钟）
+/** 指数详情响应体；data 来自静态文件或上游接口，字段随来源变动 */
+interface IndexDetailResult {
+  success: boolean;
+  error?: string;
+  sourceNote?: string;
+  data?: unknown;
+  history?: unknown[];
+  source?: string;
+  index?: string;
+  date?: string;
+}
 interface CacheItem {
-  data: any;
+  data: IndexDetailResult;
   timestamp: number;
 }
 const cache = new Map<string, CacheItem>();
@@ -43,7 +55,7 @@ function matchIndexName(index: string): string {
   return index;
 }
 
-async function getFromStaticFile(indexName: string, dateStr: string): Promise<any | null> {
+async function getFromStaticFile(indexName: string, dateStr: string): Promise<IndexDetailResult | null> {
   try {
     const staticPath = path.resolve(
       process.cwd(),
@@ -53,7 +65,7 @@ async function getFromStaticFile(indexName: string, dateStr: string): Promise<an
     );
     if (fs.existsSync(staticPath)) {
       const content = fs.readFileSync(staticPath, "utf-8");
-      const data = JSON.parse(content);
+      const data = JSON.parse(content) as IndexDetailResult;
       if (data.success) {
         return data;
       }
@@ -113,7 +125,7 @@ export async function GET(request: Request) {
     console.info(`[index-detail] 调用多源行情脚本...`);
 
     const scriptArg = `"${matchedName}" "${expectedChange}" "${dateStr}" --no-verify`;
-    const cmd = `python3 "${SCRIPT_PATH}" ${scriptArg}`;
+    const cmd = `${resolvePythonForShell()} "${SCRIPT_PATH}" ${scriptArg}`;
 
     const { stdout, stderr } = await execAsync(cmd, {
       timeout: 30000,
@@ -154,8 +166,9 @@ export async function GET(request: Request) {
         { status: 500 }
       );
     }
-  } catch (err: any) {
-    console.error(`[index-detail] 脚本异常: ${err.message}`);
+  } catch (err: unknown) {
+    const message = err instanceof Error ? err.message : String(err);
+    console.error(`[index-detail] 脚本异常: ${message}`);
     return NextResponse.json(
       {
         success: false,

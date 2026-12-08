@@ -43,10 +43,11 @@ export async function GET(request: NextRequest) {
       data,
       source: 'file'
     })
-  } catch (error: any) {
-    console.error('获取财联社数据失败:', error.message)
+  } catch (error: unknown) {
+    const message = error instanceof Error ? error.message : String(error);
+    console.error('获取财联社数据失败:', message)
     return NextResponse.json(
-      { success: false, error: error.message },
+      { success: false, error: message },
       { status: 500 }
     )
   }

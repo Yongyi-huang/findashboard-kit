@@ -40,6 +40,12 @@
 | `maxBoard` | number | 最高连板数 | 连板因子只用晋级率 |
 | `boardDistribution` | object | 连板分布，如 `{"1":31,"2":12,"3":5}` | 无法算晋级率 |
 | `promotion2to3` | number | 2进3 晋级率（0~1） | 连板因子只用最高板 |
+| `promotion3to4` | number | 3进4 晋级率（0~1）。**默认不参与温度**，仅用于接力断层诊断 | 诊断少一级 |
+| `promotion4to5` | number | 4进5 晋级率（0~1）。同上 | 同上 |
+
+> 晋级率与 `sectors[].streakDays` 都可以由 `fetch_snapshot.py` 从
+> `data/limit-cache.json` 自动算出，**不需要手工填**——但要求缓存里有前一交易日的数据。
+> 首次运行必然缺失，次日再跑即可。
 
 ## volume
 

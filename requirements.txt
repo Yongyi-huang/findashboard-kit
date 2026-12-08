@@ -1,0 +1,30 @@
+# Python 依赖（scripts/setup 装进 .venv）
+#
+# 用途：scripts/ 下 26 个采集脚本 + 4 个调 Python 子进程的 API 路由。
+# 日报主链路（skills/market-sentiment-methodology/scripts/score.py 与
+# build_report.py）只用标准库，不装这些也能出日报。
+
+# akshare —— A 股数据源。4 个接口靠它：stock-quote / index-detail /
+# sector-cons / cls-search。东方财富接口连续调用约 5 次会限流，
+# 脚本已内置间隔与容错，缺失字段记入 meta.missing。
+#
+# 必须 >=1.20.44：日报主链路 fetch_snapshot.py 用的 index_zh_daily_em /
+# stock_fund_flow_market_em 是 1.20.44 起的新名字。
+#
+# 已知限制（未修）：akshare 1.20.44+ 大规模重命名了 API，仓库里两派脚本
+# 互相冲突 —— fetch_snapshot.py 用新名，另有 5 个采集脚本仍用旧名。
+# 锁旧版本不可行（旧版缺 fetch_snapshot 要的新名）。
+# 新版下失效的 15 个 API 里有 5 个无替代：news_economic_baidu、
+# stock_lggs_akshare、ths_concept、stock_board_concept_cons_ths、
+# stock_info_global_em。受影响的表现：
+#   - /api/index-detail 不带 date 时走历史 K 线路径 → 500；带 date 可用
+#     （走实时源），但 data.history 恒为空
+#   - fetch_daily_events.py 少 3 个源；fetch_cls_golden_stocks.py 少 1 个源
+#   - fetch_sector_cons_multi.py 少 5 个源，但多源容错仍能出数据
+akshare>=1.20.44
+
+# pandas —— akshare 的返回类型，fetch_* 脚本直接用 DataFrame
+pandas>=2.0.0
+
+# requests —— 财联社与东财的直连抓取（fetch_cls_*.py）
+requests>=2.31.0

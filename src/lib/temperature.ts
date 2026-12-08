@@ -69,6 +69,33 @@ export const PHASE_COLD = -40;
 /** 历史分位所需最小样本 */
 export const PERCENTILE_MIN_SAMPLES = 20;
 
+/**
+ * 连板因子里的晋级率：每级 [零轴, 满分]。**经验初始值，未回测。**
+ * 级别越高，基数越小、晋级率中枢越低，所以零轴逐级下移。
+ * 与 score.py 的 PROMO_LEVELS 逐值对齐。
+ */
+export const PROMO_LEVELS = {
+  "2to3": [0.35, 0.7],
+  "3to4": [0.3, 0.6],
+  "4to5": [0.25, 0.5],
+} as const;
+
+export type PromoKey = keyof typeof PROMO_LEVELS;
+
+/**
+ * 哪些级别参与**温度计算**。默认只用 2to3。
+ *
+ * 六档阈值本身已是未回测的经验值，再叠两个同样未回测的晋级率零轴，
+ * 偏差会叠加而不是抵消。正确顺序是先用 backtest 积累数据校准 2to3，再开更多级别。
+ *
+ * 打开方式：改成 ["2to3", "3to4", "4to5"]，并**同步改** score.py 的
+ * BOARD_PROMO_ENABLED，然后重跑 gen_crosscheck.py 与 tests/crosscheck.ts。
+ */
+export const BOARD_PROMO_ENABLED: readonly PromoKey[] = ["2to3"];
+
+/** 接力断层判定：高级别晋级率低于低级别的这个比例即视为断层 */
+export const RELAY_BREAK_RATIO = 0.5;
+
 /** v1 基线参数（仅供对照） */
 export const TEMPERATURE_WEIGHTS = {
   ratioMax: 45,
@@ -112,6 +139,10 @@ export interface TemperatureInputV2 {
   bigDropCount?: number;
   maxBoard: number;
   promotion2to3?: number;
+  /** 3进4 晋级率（0~1）。默认不参与温度计算，仅诊断 */
+  promotion3to4?: number;
+  /** 4进5 晋级率（0~1）。默认不参与温度计算，仅诊断 */
+  promotion4to5?: number;
   turnover?: number;
   turnoverMa20?: number;
   limitUpMa20?: number;
@@ -238,7 +269,7 @@ function factorBroken(input: TemperatureInputV2): [number | null, string] {
   return [score, `炸板率 ${(rate * 100).toFixed(1)}%（${broken.toFixed(0)} 炸 / ${(limitUp + broken).toFixed(0)} 触及涨停）`];
 }
 
-/** 连板：最高板高度分 与 2进3 晋级率分 的平均 */
+/** 连板：最高板高度分 与 启用级别的晋级率分 的平均 */
 function factorBoard(input: TemperatureInputV2): [number | null, string] {
   const parts: number[] = [];
   const notes: string[] = [];
@@ -250,15 +281,50 @@ function factorBoard(input: TemperatureInputV2): [number | null, string] {
     notes.push(`最高 ${maxBoard.toFixed(0)} 板`);
   }
 
-  const promo = num(input.promotion2to3);
-  if (promo !== null) {
-    // 2进3 晋级率 35% 为零轴，70% 满分
-    parts.push(clamp((promo - 0.35) / 0.35, -1, 1));
-    notes.push(`2进3 晋级率 ${(promo * 100).toFixed(0)}%`);
+  const rates: Record<PromoKey, number | null> = {
+    "2to3": num(input.promotion2to3),
+    "3to4": num(input.promotion3to4),
+    "4to5": num(input.promotion4to5),
+  };
+  for (const key of BOARD_PROMO_ENABLED) {
+    const rate = rates[key];
+    if (rate === null) continue;
+    const [zero, full] = PROMO_LEVELS[key];
+    parts.push(clamp((rate - zero) / (full - zero), -1, 1));
+    notes.push(`${key.replace("to", "进")} 晋级率 ${(rate * 100).toFixed(0)}%`);
   }
 
   if (parts.length === 0) return [null, '缺少连板数据'];
   return [parts.reduce((a, b) => a + b, 0) / parts.length, notes.join('、')];
+}
+
+/**
+ * 接力诊断：各级晋级率 + 是否存在高位断层。
+ * 与 score.py 的 relay_diagnosis 对齐（页面暂不展示，供组件按需取用）。
+ */
+export function relayDiagnosis(input: TemperatureInputV2): {
+  rates: Record<PromoKey, number | null>;
+  breaks: string[];
+} {
+  const rates: Record<PromoKey, number | null> = {
+    "2to3": num(input.promotion2to3),
+    "3to4": num(input.promotion3to4),
+    "4to5": num(input.promotion4to5),
+  };
+  const order: PromoKey[] = ["2to3", "3to4", "4to5"];
+  const breaks: string[] = [];
+  for (let i = 0; i < order.length - 1; i += 1) {
+    const low = rates[order[i]];
+    const high = rates[order[i + 1]];
+    if (low === null || high === null) continue;
+    if (high < low * RELAY_BREAK_RATIO) {
+      breaks.push(
+        `${order[i].replace("to", "进")} ${(low * 100).toFixed(0)}% → ` +
+          `${order[i + 1].replace("to", "进")} ${(high * 100).toFixed(0)}%`,
+      );
+    }
+  }
+  return { rates, breaks };
 }
 
 /** 跌停 / 大面股：取两者中更差的一项，40 家跌停记满分负分 */
@@ -708,6 +774,8 @@ export function resolveTemperature(
       bigDropCount: summary.bigDropCount,
       maxBoard,
       promotion2to3: summary.promotion2to3,
+      promotion3to4: summary.promotion3to4,
+      promotion4to5: summary.promotion4to5,
       turnover: summary.turnover,
       turnoverMa20: summary.turnoverMa20,
       limitUpMa20: summary.limitUpMa20,

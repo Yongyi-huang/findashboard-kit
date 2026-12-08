@@ -2,12 +2,21 @@ import { NextRequest, NextResponse } from "next/server";
 import { exec } from "child_process";
 import { promisify } from "util";
 import path from "path";
+import { resolvePythonForShell } from "@/lib/python";
 
 const execAsync = promisify(exec);
 
 // 简单内存缓存（关键词 -> 结果）
+/** search_cls_news.py 的输出结构；data 为财联社原始条目，字段随上游变动 */
+interface SearchResult {
+  success: boolean;
+  error?: string;
+  keyword?: string;
+  data: unknown[];
+  total?: number;
+}
 interface CacheItem {
-  data: any;
+  data: SearchResult;
   timestamp: number;
 }
 const cache = new Map<string, CacheItem>();
@@ -44,7 +53,7 @@ export async function GET(request: NextRequest) {
 
   try {
     const { stdout } = await execAsync(
-      `python3 "${scriptPath}" "${keyword.replace(/"/g, '\\"')}" ${limit}`,
+      `${resolvePythonForShell()} "${scriptPath}" "${keyword.replace(/"/g, '\\"')}" ${limit}`,
       { timeout: 30 * 1000 }
     );
 
@@ -54,7 +63,7 @@ export async function GET(request: NextRequest) {
       throw new Error("脚本输出无效 JSON");
     }
 
-    const result = JSON.parse(jsonMatch[0]);
+    const result = JSON.parse(jsonMatch[0]) as SearchResult;
 
     // 写入缓存
     cache.set(cacheKey, { data: result, timestamp: Date.now() });
@@ -66,12 +75,13 @@ export async function GET(request: NextRequest) {
     }
 
     return NextResponse.json(result);
-  } catch (error: any) {
-    console.error("[cls-search] 搜索失败:", error?.message || error);
+  } catch (error: unknown) {
+    const message = error instanceof Error ? error.message : String(error);
+    console.error("[cls-search] 搜索失败:", message);
     return NextResponse.json(
       {
         success: false,
-        error: error?.message || "搜索失败",
+        error: message || "搜索失败",
         data: [],
         keyword,
       },

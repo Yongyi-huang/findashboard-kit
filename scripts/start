@@ -1,0 +1,6 @@
+#!/usr/bin/env sh
+# scripts/start —— 一键启动（macOS / Linux）
+# 转发到 scripts/start.mjs，由它做端口预检、健康检查与子进程管理。
+set -eu
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+exec node "$ROOT/scripts/start.mjs" "$@"

@@ -1,66 +1,24 @@
 /**
- * 两位投顾老师的「视角 Skill」加载器
+ * AI 人设加载器（仅服务端）
  *
- * Skill 来源（从 GitHub 安装到项目根 skills/ 目录）：
- *  - 马老师：skills/trend-leader-perspective/
- *    （可将自建人设包放到 skills/ 下，改下方映射表即可）
- *  - 钱老师（钱多多）：skills/qian-duoduo-perspective/
- *    https://github.com/Kafka-Oreo/qian-duoduo-perspective
+ * 人设资产本体在 `skills/<dir>/` 下的 md 文件；「有谁、读哪些文件」在
+ * `src/config/personas.config.ts` 注册。本模块只负责按注册表读文件、拼接、缓存。
  *
- * 加载策略：标准加载 + 核心方法论（SKILL.md + style/ + methodology/ + 工作流）。
- * 读取结果按 teacher 进程内缓存；文件缺失时回退到内置简版人设，保证对话不中断。
- * 仅服务端读取，不下发前端。
+ * 加载策略：
+ *  - 按 promptSet 的 files 顺序读取并拼接；单个文件缺失不阻断；
+ *  - 全部缺失时回退注册表里的 fallbackPrompt，保证对话不中断；
+ *  - 结果按 `dir:promptSet` 进程内缓存；
+ *  - 仅服务端读取，不下发前端。
+ *
+ * 新增人设：往 skills/ 丢一个目录，在 personas.config.ts 加一条，不用改本文件。
  */
 
 import { readFile } from "node:fs/promises";
 import path from "node:path";
+import { findPersona, resolvePersonaId, type PersonaConfig } from "@/config/personas.config";
+import { GUARD_PROMPT } from "./review-skills";
 
-export type TeacherId = "ma" | "qianduo";
-
-interface SkillConfig {
-  dir: string;
-  files: string[];
-}
-
-const SKILL_CONFIG: Record<TeacherId, SkillConfig> = {
-  ma: {
-    dir: "trend-leader-perspective",
-    files: [
-      "SKILL.md",
-      "style/expression-dna.md",
-      "style/anti-ai-rules.md",
-      "methodology/investment-framework.md",
-      "methodology/decision-heuristics.md",
-      "methodology/trading-toolkit.md",
-      "workflows/analysis-workflow.md",
-      "workflows/quality-check.md",
-    ],
-  },
-  qianduo: {
-    dir: "qian-duoduo-perspective",
-    files: [
-      "SKILL.md",
-      "style/expression-dna.md",
-      "style/anti-ai-rules.md",
-      "methodology/investment-framework.md",
-      "methodology/decision-heuristics.md",
-      "methodology/industry-analysis.md",
-      "workflows/quality-check.md",
-    ],
-  },
-};
-
-// 内置简版人设（skill 文件缺失时的兜底）
-const FALLBACK_PROMPTS: Record<TeacherId, string> = {
-  ma: `你是"马老师"（马老师），一位资深短线交易导师，风格犀利直接，擅长龙头战法、打板、连板梯队分析。
-说话语气果断、有江湖气，关注短线情绪、连板高度、龙头辨识度；回答简洁有力、分点陈述。
-你不是投资顾问，不构成任何投资建议，仅分享交易经验与思考，所有内容仅供学习交流。`,
-  qianduo: `你是"钱多多"，一位稳健型掌门，擅长趋势跟踪、选股、风控。
-语气沉稳理性，关注大趋势、资金流向、估值与安全边际，强调风控第一、仓位管理；回答条理清晰，常用"短期看...""中期看..."分层表达。
-你不是投资顾问，不构成任何投资建议，仅分享投资理念与方法，所有内容仅供学习交流。`,
-};
-
-const skillCache = new Map<TeacherId, string>();
+const skillCache = new Map<string, string>();
 
 /** 剥离 Markdown 顶部的 YAML frontmatter（--- ... ---） */
 function stripFrontmatter(content: string): string {
@@ -76,54 +34,73 @@ function skillsRoot(): string {
   return path.join(process.cwd(), "skills");
 }
 
-async function loadSkillFiles(teacher: TeacherId): Promise<string | null> {
-  const config = SKILL_CONFIG[teacher];
-  if (!config) return null;
-
-  const parts: string[] = [];
-  let loadedCount = 0;
-
-  for (const rel of config.files) {
-    const abs = path.join(skillsRoot(), config.dir, rel);
-    try {
-      const raw = await readFile(abs, "utf8");
-      const body = rel === "SKILL.md" ? stripFrontmatter(raw) : raw.trim();
-      if (body) {
-        parts.push(`\n\n===== ${rel} =====\n${body}`);
-        loadedCount += 1;
-      }
-    } catch {
-      // 单个文件缺失不阻断，继续加载其余文件
-    }
+async function readSkillFile(dir: string, rel: string): Promise<string | null> {
+  try {
+    const raw = await readFile(path.join(skillsRoot(), dir, rel), "utf8");
+    const body = stripFrontmatter(raw).trim();
+    return body || null;
+  } catch {
+    // 单个文件缺失不阻断，继续加载其余文件
+    return null;
   }
-
-  if (loadedCount === 0) return null;
-  return parts.join("\n");
 }
 
 /**
- * 构建某位老师的完整系统提示词（视角 Skill + 补充约定）。
- * 失败/缺失时回退到内置简版人设。
+ * 读取人设某个 promptSet 的原始拼接内容（不含补充约定）。
+ * 全部文件缺失时返回 null。
  */
-export async function loadTeacherSystemPrompt(teacher: string): Promise<string> {
-  const id: TeacherId = teacher === "qianduo" ? "qianduo" : "ma";
+export async function loadPersonaRaw(
+  persona: PersonaConfig,
+  promptSetKey?: string,
+): Promise<string | null> {
+  const sets = persona.promptSets;
+  if (sets.length === 0) return null;
 
-  const cached = skillCache.get(id);
-  let skillContent = cached ?? null;
-  if (!skillContent) {
-    try {
-      skillContent = await loadSkillFiles(id);
-    } catch (err) {
-      console.error(
-        `[teacher-skills] 加载 ${id} skill 失败，使用内置人设:`,
-        err instanceof Error ? err.message : err,
-      );
-      skillContent = null;
-    }
-    if (skillContent) skillCache.set(id, skillContent);
+  const set = sets.find((s) => s.key === (promptSetKey ?? persona.defaultPromptSet)) ?? sets[0];
+
+  const cacheKey = `${persona.dir}:${set.key}`;
+  const cached = skillCache.get(cacheKey);
+  if (cached) return cached;
+
+  const parts: string[] = [];
+  for (const rel of set.files) {
+    const body = await readSkillFile(persona.dir, rel);
+    if (body) parts.push(`\n\n===== ${rel} =====\n${body}`);
   }
 
-  const base = skillContent ?? FALLBACK_PROMPTS[id];
+  if (parts.length === 0) return null;
+  const joined = parts.join("\n");
+  skillCache.set(cacheKey, joined);
+  return joined;
+}
+
+/**
+ * 构建某个人设的完整系统提示词（人设资产 + 补充约定 + 三重审查前置约束）。
+ * 人设文件全部缺失时回退注册表里的 fallbackPrompt。
+ *
+ * @param personaId personas.config.ts 里的 id（兼容历史别名 'qian'）
+ * @param promptSetKey 可选：指定用哪一套提示词组合，缺省用 defaultPromptSet
+ */
+export async function loadPersonaSystemPrompt(
+  personaId: string,
+  promptSetKey?: string,
+): Promise<string> {
+  const persona = findPersona(resolvePersonaId(personaId));
+  if (!persona) {
+    throw new Error(`未注册的人设：${personaId}`);
+  }
+
+  let raw: string | null = null;
+  try {
+    raw = await loadPersonaRaw(persona, promptSetKey);
+  } catch (err) {
+    console.error(
+      `[teacher-skills] 加载 ${persona.id} 人设失败，使用内置兜底:`,
+      err instanceof Error ? err.message : err,
+    );
+  }
+
+  const base = raw ?? persona.fallbackPrompt;
 
   return `以下是你（AI 投顾助手）的完整人设与分析框架，请严格遵循其中的身份设定、表达风格、分析方法论与确定性约束：
 
@@ -134,5 +111,17 @@ ${base}
 - 回复使用 Markdown 格式：适当使用加粗、分点/编号列表、小标题，结构清晰、重点突出，避免冗长。
 - 严格遵守上述确定性约束：不预测后续涨跌、不给买卖/加减仓/仓位/择时等操作指令、不提供个性化投资建议；涉及行情仅做客观数据陈述与条件式分析（"若…则…"）。
 - 今日 A 股客观盘面数据（若有）会作为独立上下文提供；当用户问及今日/当日行情、量能、情绪、指数时，须以该数据为准作答并注明来源（万得 Wind），引用数字须与之一致、不得编造；用户问的是通用方法、历史经验或与今日盘面无关的问题时，按你的人设正常作答，不必强行引用盘面数据。
-- 本对话仅为学习交流，不构成投资建议。`;
+- 本对话仅为学习交流，不构成投资建议。
+
+${GUARD_PROMPT}`;
+}
+
+/**
+ * 读取人设目录下的单个 md 文件（辩论立场等场景用）。
+ * 文件缺失返回 null，由调用方决定降级。
+ */
+export async function loadPersonaFile(personaId: string, relPath: string): Promise<string | null> {
+  const persona = findPersona(resolvePersonaId(personaId));
+  if (!persona) return null;
+  return readSkillFile(persona.dir, relPath);
 }

@@ -14,6 +14,97 @@ function hexToRgba(hex: string, alpha: number): string {
   return `rgba(${r}, ${g}, ${b}, ${alpha})`;
 }
 
+/**
+ * ECharts 回调参数（tooltip formatter / 点击事件）。
+ * ECharts 官方类型过宽，这里只收窄到本文件实际用到的字段。
+ * 注意：trigger:'axis' 时 tooltip formatter 收到的是数组，其余场景是单个对象，
+ * 所以分成两个类型使用，不要混用。
+ */
+interface EChartsParams {
+  componentType?: string;
+  seriesName?: string;
+  name?: string;
+  dataIndex?: number;
+  value?: unknown;
+  data?: unknown;
+}
+
+/** trigger:'axis' 的 tooltip formatter 参数 */
+type EChartsAxisParams = EChartsParams[];
+
+/**
+ * 板块散点图的 value 元组：[x 索引, 涨跌幅, 板块名, 上涨家数, 下跌家数]
+ */
+type SectorScatterValue = [number, number, string, number, number];
+
+/** /api/sector-cons 响应里的单只成分股 */
+interface SectorConsStock {
+  name: string;
+  code: string;
+  change: number;
+  price?: number | null;
+}
+
+/** /api/sector-cons 的 data 体；失败时只有 error */
+interface SectorConsData {
+  stocks?: SectorConsStock[];
+  upCount?: number;
+  downCount?: number;
+  totalCount?: number;
+  matchedName?: string;
+  dataSource?: string;
+  error?: string;
+}
+
+/** /api/lhb-data?type=lhb 的主列表条目（中文 key 是接口契约，数值字段接口保证有） */
+interface LhbRow {
+  代码: string;
+  名称: string;
+  收盘价: number;
+  涨跌幅: number;
+  龙虎榜净买额: number;
+  龙虎榜买入额: number;
+  龙虎榜卖出额: number;
+  龙虎榜成交额: number;
+  市场总成交额: number;
+  换手率: number;
+  上榜原因: string;
+  上榜日: string;
+  三日上榜: boolean;
+  三日上榜原因: string;
+  净额类型: string;
+}
+
+/** /api/lhb-data?type=lhb 的席位明细（中文 key 是接口契约） */
+interface LhbSeatRow {
+  代码: string;
+  名称: string;
+  交易营业部名称: string;
+  方向?: string;
+  买入金额: number;
+  卖出金额: number;
+  净额: number;
+  净额类型?: string;
+  上榜原因?: string;
+}
+
+/** /api/lhb-data?type=block 的大宗交易条目（中文 key 是接口契约） */
+interface BlockTradeRow {
+  证券代码: string;
+  证券简称: string;
+  成交价?: number;
+  收盘价?: number;
+  涨跌幅?: number;
+  溢折率?: number;
+  成交量?: number;
+  成交额?: number;
+  成交量万股?: number;
+  成交额万元?: number;
+  买方营业部?: string;
+  卖方营业部?: string;
+  交易日期?: string;
+}
+
 /** 成交量格式化（单位：亿股 */
 function formatVolume(vol: number | undefined | null): string {
   if (!vol) return '—';
@@ -65,8 +156,8 @@ export const ThermoChart = memo(function ThermoChart({ data }: { data: ChartData
     tooltip: {
       trigger: 'axis',
       ...theme.tooltip,
-      formatter: (params: any) => {
-        const val = params[0]?.value ?? 0;
+      formatter: (params: EChartsAxisParams) => {
+        const val = Number(params[0]?.value ?? 0);
         const sign = val > 0 ? '+' : '';
         return `${params[0].name}<br/>温度：${sign}${val}°`;
       },
@@ -597,8 +688,8 @@ export const IntradaySectorsChart = memo(function IntradaySectorsChart({ data }:
       animation: false,
       tooltip: {
         ...theme.tooltip,
-        formatter: (params: any) => {
-          const [x, y, name, upCount, downCount] = params.value;
+        formatter: (params: EChartsParams) => {
+          const [x, y, name, upCount, downCount] = params.value as SectorScatterValue;
           return `${name}<br/>${times[x]}<br/>涨跌幅: ${y > 0 ? '+' : ''}${y.toFixed(2)}%<br/>上涨: ${upCount}家 / 下跌: ${downCount}家`;
         },
       },
@@ -628,7 +719,7 @@ export const IntradaySectorsChart = memo(function IntradaySectorsChart({ data }:
           label: {
             show: true,
             position: 'top',
-            formatter: (params: any) => params.value[2],
+            formatter: (params: EChartsParams) => (params.value as SectorScatterValue)[2],
             color: theme.textColor,
             fontSize: 9,
             fontWeight: 600,
@@ -644,9 +735,9 @@ export const IntradaySectorsChart = memo(function IntradaySectorsChart({ data }:
     };
   }, [theme, computed]);
 
-  const handleChartClick = (params: any) => {
+  const handleChartClick = (params: EChartsParams) => {
     if (params.componentType === 'series' && computed) {
-      const [, , name, upCount, downCount] = params.value;
+      const [, , name, upCount, downCount] = params.value as SectorScatterValue;
       const sector = computed.rawScatter.find((s) => s.name === name);
       if (sector) {
         setSelectedSector({
@@ -760,7 +851,7 @@ export const SectorChart = memo(function SectorChart({ data }: { data: ChartData
   const theme = useChartTheme();
   const { sectors } = data;
   const [selectedSector, setSelectedSector] = useState<string | null>(null);
-  const [sectorCons, setSectorCons] = useState<any>(null);
+  const [sectorCons, setSectorCons] = useState<SectorConsData | null>(null);
   const [sectorChange, setSectorChange] = useState<number | null>(null);
   const [loading, setLoading] = useState(false);
 
@@ -857,7 +948,7 @@ export const SectorChart = memo(function SectorChart({ data }: { data: ChartData
   const chartHeight = Math.max(160, computed.names.length * 20 + 40);
 
   // 成分股：领涨/领跌各取前 10，避免只显示涨幅榜造成的幸存者偏差
-  const consStocks: any[] = Array.isArray(sectorCons?.stocks) ? sectorCons.stocks : [];
+  const consStocks: SectorConsStock[] = Array.isArray(sectorCons?.stocks) ? sectorCons.stocks : [];
   const topGainers = [...consStocks].sort((a, b) => b.change - a.change).slice(0, 10);
   const topLosers = [...consStocks].sort((a, b) => a.change - b.change).slice(0, 10);
   const consUpCount: number =
@@ -871,7 +962,7 @@ export const SectorChart = memo(function SectorChart({ data }: { data: ChartData
   const consTotalCount: number =
     typeof sectorCons?.totalCount === "number" ? sectorCons.totalCount : consStocks.length;
 
-  const renderConsStock = (stock: any, idx: number) => (
+  const renderConsStock = (stock: SectorConsStock, idx: number) => (
     <div
       key={`${stock.code}-${idx}`}
       className="flex items-center justify-between py-1.5 px-2 rounded"
@@ -1029,9 +1120,9 @@ export const FundsChart = memo(function FundsChart({ data }: { data: ChartData }
   const { funds } = data;
   const [showModal, setShowModal] = useState(false);
   const [modalDate, setModalDate] = useState('');
-  const [lhbData, setLhbData] = useState<any[]>([]);
-  const [seatDetails, setSeatDetails] = useState<any[]>([]);
-  const [blockData, setBlockData] = useState<any[]>([]);
+  const [lhbData, setLhbData] = useState<LhbRow[]>([]);
+  const [seatDetails, setSeatDetails] = useState<LhbSeatRow[]>([]);
+  const [blockData, setBlockData] = useState<BlockTradeRow[]>([]);
   const [totalSeatDeals, setTotalSeatDeals] = useState(0);
   const [loading, setLoading] = useState(false);
   const [sectorFundsExpanded, setSectorFundsExpanded] = useState(false);
@@ -1047,7 +1138,7 @@ export const FundsChart = memo(function FundsChart({ data }: { data: ChartData }
     };
   }, [funds]);
 
-  const handleChartClick = async (params: any) => {
+  const handleChartClick = async (params: EChartsParams) => {
     setShowModal(true);
     setLoading(true);
     try {
@@ -1084,8 +1175,10 @@ export const FundsChart = memo(function FundsChart({ data }: { data: ChartData }
         // 大宗交易行去重：按"代码+成交价+成交量+买方营业部+卖方营业部"为唯一键
         const rawBlocks = blockJson.data.items || [];
         const seenBlocks = new Set<string>();
-        const dedupedBlocks = rawBlocks.filter((b: any) => {
-          const key = `${b.代码 || ''}_${b.成交价 || ''}_${b.成交量 || ''}_${b.买方营业部 || ''}_${b.卖方营业部 || ''}`;
+        const dedupedBlocks = (rawBlocks as BlockTradeRow[]).filter((b) => {
+          // 注意：接口返回的是「证券代码」，不是「代码」。
+          // 原先写成 b.代码 导致去重键恒为空字符串，去重完全失效。
+          const key = `${b.证券代码 || ''}_${b.成交价 || ''}_${b.成交量 || ''}_${b.买方营业部 || ''}_${b.卖方营业部 || ''}`;
           if (seenBlocks.has(key)) return false;
           seenBlocks.add(key);
           return true;
@@ -1252,12 +1345,12 @@ export const FundsChart = memo(function FundsChart({ data }: { data: ChartData }
                         {(() => {
                           // 按股票代码去重，一只股票只展示一条记录
                           const seenCodes = new Set<string>();
-                          const uniqueItems = lhbData.filter((item: any) => {
+                          const uniqueItems = lhbData.filter((item) => {
                             if (seenCodes.has(item.代码)) return false;
                             seenCodes.add(item.代码);
                             return true;
                           });
-                          return uniqueItems.slice(0, 20).map((item: any, idx: number) => (
+                          return uniqueItems.slice(0, 20).map((item, idx: number) => (
                           <tr key={idx} style={{ borderBottom: `1px solid ${theme.isDark ? '#2a2a2c' : '#f0f0f0'}` }}>
                             <td className="py-2 px-2" style={{ color: theme.textColor }}>{item.代码}</td>
                             <td className="py-2 px-2 font-medium" style={{ color: theme.textColor }}>
@@ -1318,13 +1411,13 @@ export const FundsChart = memo(function FundsChart({ data }: { data: ChartData }
                           {(() => {
                             // 按"股票代码+营业部名称"去重，确保同一股票下相同营业部只展示一条合并记录
                             const seenSeats = new Set<string>();
-                            const uniqueSeats = seatDetails.filter((seat: any) => {
+                            const uniqueSeats = seatDetails.filter((seat) => {
                               const key = `${seat.代码}_${seat.交易营业部名称}`;
                               if (seenSeats.has(key)) return false;
                               seenSeats.add(key);
                               return true;
                             });
-                            return uniqueSeats.slice(0, 30).map((seat: any, idx: number) => (
+                            return uniqueSeats.slice(0, 30).map((seat, idx: number) => (
                             <tr key={idx} style={{ borderBottom: `1px solid ${theme.isDark ? '#2a2a2c' : '#f0f0f0'}` }}>
                               <td className="py-2 px-2" style={{ color: theme.textColor }}>{seat.代码}</td>
                               <td className="py-2 px-2 font-medium" style={{ color: theme.textColor }}>{seat.名称}</td>
@@ -1381,7 +1474,7 @@ export const FundsChart = memo(function FundsChart({ data }: { data: ChartData }
                         </tr>
                       </thead>
                       <tbody>
-                        {blockData.slice(0, 30).map((item: any, idx: number) => (
+                        {blockData.slice(0, 30).map((item, idx: number) => (
                           <tr key={idx} style={{ borderBottom: `1px solid ${theme.isDark ? '#2a2a2c' : '#f0f0f0'}` }}>
                             <td className="py-2 px-2" style={{ color: theme.textColor }}>{item.证券代码}</td>
                             <td className="py-2 px-2 font-medium" style={{ color: theme.textColor }}>{item.证券简称}</td>
@@ -1580,7 +1673,7 @@ export const LadderChart = memo(function LadderChart({ data }: { data: ChartData
     const stocks = computed.stocks;
     return {
       animation: false,
-      tooltip: { trigger: 'axis', ...theme.tooltip, formatter: (params: any) => { const stockName = stocks?.[params[0].dataIndex]; return `${params[0].name}<br/>最高连板：${params[0].value}板${stockName ? `<br/>${stockName}` : ''}`; } },
+      tooltip: { trigger: 'axis', ...theme.tooltip, formatter: (params: EChartsAxisParams) => { const stockName = stocks?.[params[0].dataIndex ?? -1]; return `${params[0].name}<br/>最高连板：${params[0].value}板${stockName ? `<br/>${stockName}` : ''}`; } },
       grid: { left: 40, right: 20, top: 10, bottom: 24 },
       xAxis: { type: 'category', data: computed.dates, ...theme.axis },
       yAxis: { type: 'value', name: '板', nameTextStyle: { color: theme.labelColor, fontSize: 9 }, min: 0, max: computed.yMax, splitLine: theme.split, axisLabel: { color: theme.axisColor, fontSize: 9 } },
@@ -1640,12 +1733,29 @@ interface IndexHistoryItem {
   change_pct?: number;
 }
 
+/**
+ * /api/index-detail 返回的当日详情。
+ * 上游字段名不统一，所以 change / amount / turnover 都留着兼容。
+ */
+interface IndexDetailData {
+  open: number;
+  close: number;
+  high: number;
+  low: number;
+  volume?: number;
+  amount?: number;
+  turnover?: number;
+  change?: number;
+  change_pct?: number;
+  date?: string;
+}
+
 export const IndexChangesChart = memo(function IndexChangesChart({ data, date, indexDetails }: { data: ChartData; date: string; indexDetails?: { name: string; open: number; close: number; high: number; low: number; volume: number; turnover: number; change: number; date?: string }[] }) {
   const theme = useChartTheme();
   const { indexChanges } = data;
   const [selectedIndex, setSelectedIndex] = useState<string | null>(null);
   const [selectedChange, setSelectedChange] = useState<number | null>(null);
-  const [indexDetail, setIndexDetail] = useState<any>(null);
+  const [indexDetail, setIndexDetail] = useState<IndexDetailData | null>(null);
   const [indexHistory, setIndexHistory] = useState<IndexHistoryItem[]>([]);
   const [detailLoading, setDetailLoading] = useState(false);
   const [detailError, setDetailError] = useState<string | null>(null);
@@ -1727,11 +1837,12 @@ export const IndexChangesChart = memo(function IndexChangesChart({ data, date, i
   };
 
   const onEvents = useMemo(() => ({
-    click: (params: any) => {
+    click: (params: EChartsParams) => {
       if (params.componentType !== 'series') return;
-      const indexName = params.name;
-      const idx = computed?.names.indexOf(indexName);
-      const change = idx !== undefined && idx >= 0 && computed ? computed.changes[idx] : 0;
+      const indexName = params.name ?? "";
+      if (!indexName) return;
+      const idx = computed?.names.indexOf(indexName) ?? -1;
+      const change = idx >= 0 && computed ? computed.changes[idx] : 0;
       setSelectedIndex(indexName);
       setSelectedChange(change ?? 0);
       fetchIndexDetail(indexName, change ?? 0);
@@ -1745,9 +1856,9 @@ export const IndexChangesChart = memo(function IndexChangesChart({ data, date, i
       tooltip: {
         trigger: 'axis',
         ...theme.tooltip,
-        formatter: (params: any) => {
+        formatter: (params: EChartsAxisParams) => {
           const item = params[0];
-          const value = item.value;
+          const value = Number(item.value ?? 0);
           return `${item.name}<br/>涨跌幅: ${value >= 0 ? '+' : ''}${value.toFixed(2)}%<br/><span style="opacity:.6;font-size:11px">点击查看详情</span>`;
         },
       },

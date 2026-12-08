@@ -8,6 +8,41 @@ import { getCatalystUrl, isGenericHomepage } from '@/lib/utils';
 import { quotePools } from '@/lib/quote-corpus';
 import { resolveTemperature } from '@/lib/temperature';
 
+/** /api/stock-quote 的返回体（与 route 里的 StockQuoteResult 对应） */
+interface StockQuote {
+  name: string;
+  code: string;
+  change: number;
+  open: number;
+  close: number;
+  latest: number;
+  high: number;
+  low: number;
+  source: string;
+  tradeDate: string;
+  volume?: number;
+  amount?: number;
+}
+
+/**
+ * /api/cls-telegraph 的条目（与 route 里的 TelegraphItem 对应）。
+ * 注意：接口不返回 level / subjects / publish_time，
+ * 早期版本渲染用了这些字段，永远是 undefined，已改为用真实字段。
+ */
+interface TelegraphItem {
+  id: string;
+  title: string;
+  summary: string;
+  content: string;
+  category: string;
+  attention: number;
+  pub_date: string;
+  pub_time: string;
+  source_url: string;
+  source: string;
+  is_external: boolean;
+}
+
 interface Props {
   data: ReportData;
   marketData: MarketData; // 统一市场数据（唯一数据源）
@@ -22,14 +57,14 @@ export function PageOverview({ data, marketData, showAll, section, events }: Pro
   const tempPercent = ((temperature.score + 100) / 200) * 100;
   const [stockModalOpen, setStockModalOpen] = useState(false);
   const [stockModalName, setStockModalName] = useState("");
-  const [stockData, setStockData] = useState<any>(null);
+  const [stockData, setStockData] = useState<StockQuote | null>(null);
   const [stockLoading, setStockLoading] = useState(false);
   const [stockError, setStockError] = useState(false);
   const [hoveredEvent, setHoveredEvent] = useState<number | null>(null);
   // 财联社电报（外部/内部因素用）
   const [telegraphData, setTelegraphData] = useState<{
-    external: any[];
-    internal: any[];
+    external: TelegraphItem[];
+    internal: TelegraphItem[];
   } | null>(null);
   const [telegraphLoading, setTelegraphLoading] = useState(true);
   const [telegraphError, setTelegraphError] = useState(false);
@@ -57,18 +92,19 @@ export function PageOverview({ data, marketData, showAll, section, events }: Pro
       .finally(() => setTelegraphLoading(false));
   }, [data.date, section]);
 
-  const levelColor = (level: string) => {
-    if (level === 'A' || level === 'S') return '#ef4444';
-    if (level === 'B') return '#f97316';
+  /** 按关注度着色：接口不返回 level，早期版本用 item.level 永远是灰色 */
+  const attentionColor = (attention: number) => {
+    if (attention >= 80) return '#ef4444';
+    if (attention >= 50) return '#f97316';
     return '#6b7280';
   };
 
   if (section === 'catalysts') {
     // ====== 财联社当日新闻：外部因素 / 内部因素 ======
-    const renderNewsItem = (item: any, idx: number) => (
+    const renderNewsItem = (item: TelegraphItem, idx: number) => (
       <a
         key={item.id || idx}
-        href={item.source_url || item.url}
+        href={item.source_url}
         target="_blank"
         rel="noopener noreferrer"
         className="group block text-[12px] text-text-secondary leading-relaxed mb-3 last:mb-0 no-underline -mx-2 px-2 py-1.5 -my-1 rounded-lg hover:bg-black/[0.03] dark:hover:bg-white/[0.04] transition-colors"
@@ -77,7 +113,7 @@ export function PageOverview({ data, marketData, showAll, section, events }: Pro
         <div className="flex items-start gap-2">
           <span
             className="flex-shrink-0 w-1.5 h-1.5 rounded-full mt-1.5"
-            style={{ backgroundColor: levelColor(item.level) }}
+            style={{ backgroundColor: attentionColor(item.attention) }}
           />
           <div className="flex-1 min-w-0">
             <div className="font-medium text-[12.5px] dark:text-white text-[#1d1d1f] leading-snug mb-0.5 line-clamp-2 group-hover:text-accent-blue dark:group-hover:text-accent-blue transition-colors">
@@ -88,14 +124,14 @@ export function PageOverview({ data, marketData, showAll, section, events }: Pro
             </div>
             <div className="flex items-center gap-2 mt-1">
               <span className="text-[10px] text-text-muted">
-                {item.publish_time?.slice(11, 16)}
+                {item.pub_time}
               </span>
-              {item.subjects?.[0] && (
+              {item.category && (
                 <span
                   className="text-[10px] px-1.5 py-0.5 rounded"
                   style={{ backgroundColor: 'rgba(37, 99, 235, 0.08)', color: '#2563eb' }}
                 >
-                  {item.subjects[0]}
+                  {item.category}
                 </span>
               )}
               <span className="text-[10px] text-accent-blue opacity-0 group-hover:opacity-100 transition-opacity ml-auto">

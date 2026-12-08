@@ -86,3 +86,6 @@ skills/market-sentiment-methodology/data/backtest-result.json
 
 # WorkBuddy 本地记忆与会话数据（不入库）
 .workbuddy/
+
+# 本地验证临时产物（实跑 API / 脚本时生成，不提交）
+.verify/

@@ -1,5 +1,68 @@
 # 项目上下文（AI 协作开发规范）
 
+> **你是来帮使用者部署、使用或改造本仓库的 Agent**（Claude Code、Codex、WorkBuddy / CodeBuddy、Cursor 等）。
+> 动手前先读完这一页。**第 0 节是部署入口，用户说「帮我装一下」就从那里开始。**
+>
+> 方法论与判断规则不在这里 —— 情绪温度算法在 `skills/market-sentiment-methodology/`，
+> 写日报判断字段前必读其中的 `SKILL.md` 与 `boundaries.md`。
+
+## 0. 帮使用者部署（从这里开始）
+
+环境：Node ≥ 20、pnpm ≥ 9、Python ≥ 3.10（可选，仅取数与回测需要）、git。
+
+```bash
+git clone https://github.com/Kafka-Oreo/findashboard-kit.git
+cd findashboard-kit
+scripts/setup        # Windows: scripts\setup.cmd
+scripts/start        # Windows: scripts\start.cmd
+```
+
+- **`scripts/setup`**（幂等，可重复跑）：查 Node / pnpm / Python 版本 → 建 `.venv` → 装 Python 依赖
+  → `pnpm install` → 建数据目录 → 跑体检。选项：`--no-akshare`（不装 akshare，快很多，
+  但 4 个调 Python 的接口会不可用）、`--skip-doctor`、`--skip-npm`。
+- **`scripts/doctor`**（`node scripts/doctor.mjs`）：体检 20 项，每项 `ok / warn / fail / skip`
+  + 中文修复提示。**退出码 0 全 ok / 2 只有 warn / 3 有 fail**。`--json` 给机器读，`--net` 额外
+  查外部数据源连通性（会发真实请求）。
+- **`scripts/start`**（`node scripts/start.mjs`）：启动前跑体检（`--skip-doctor` 可跳过，
+  体检 fail 直接不启动）→ 端口预检（3000 被占自动往后找并说明，`--port` 固定端口则被占直接报错、
+  不擅自换）→ **真实健康检查通过才提示打开浏览器**。`--no-open` 不自动开浏览器。
+
+### 装完怎么确认成功
+
+`scripts/start` 打印「页面已就绪：http://localhost:3000」就是成功。
+`scripts/doctor` 退出码 0 或 2 都可以继续（2 表示有 warn，不影响日报主链路）。
+
+### 不要绕过卡点
+
+体检有 `fail` 时**先修再继续**，不要加 `--skip-doctor` 硬闯。静默跳过会让后面所有步骤基于错误前提。
+
+### 已知会 warn 但不影响主链路的事项
+
+| warn | 影响 | 处理 |
+|---|---|---|
+| `akshare` 未安装 | 4 个接口返回 `success:false`，`update-report` 返回 500 | `scripts/setup` 默认会装；赶时间可 `--no-akshare` |
+| akshare 版本过旧（<1.20.44） | 日报主链路 `fetch_snapshot.py` 缺新 API 名，取数失败 | 升到 `>=1.20.44`（`requirements.txt` 已约束） |
+| akshare 1.20.44+ 的 API 改名（**已知未修**） | `index-detail` 不带 `date` 时 500；带 `date` 可用但 `history` 恒空；`fetch_daily_events.py` 少 3 个源 | 5 个采集脚本仍用旧 API 名，锁旧版本不可行。详见 `requirements.txt` 注释 |
+| `public/` 缓存目录缺 5 个 | 5 个接口 404 | 跑对应采集脚本，或见 `docs/local-api.md` 第四节手造最小 JSON |
+| `.env.local` 不存在 | AI 对话与三重审查不可用 | `cp .env.example .env.local` 填 LLM 三件套 |
+| 端口被占 | 无 | `scripts/start` 自动换 |
+
+### 出日报的完整流程
+
+`scripts/setup` 装完只给了环境，**不出日报**。出日报按 `docs/agent-setup.md` 的六步走：
+取数（**必须 15:00 收盘后**）→ 打分 → 生成骨架 → 填判断字段 → 三重审查 → `check` 验收。
+
+## 0.1 需要调接口时
+
+`docs/local-api.md` 是 29 个 API 路由的调用手册。**别假设接口都能用** —— 裸装下只有 5 个可用，
+其余分别要 akshare / PostgreSQL / LLM。文档里有每个接口的 curl 示例、日期格式对照和故障速查。
+
+**最容易踩的两个坑**（文档里有详细说明）：
+1. **HTTP 200 不代表成功** —— `stock-quote`、`ai-chat`、`daily-events/status` 失败时都返回 200，
+   错误只在 body 或 SSE 事件里。
+2. **日期格式不统一** —— 有的接口要 `YYYYMMDD`，有的要 `YYYY-MM-DD`。传错得 400，
+   格式对但文件没生成得 404，两个错含义完全不同。
+
 ### 版本技术栈
 
 - **Framework**: Next.js 16 (App Router)

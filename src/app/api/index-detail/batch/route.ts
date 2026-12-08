@@ -15,10 +15,27 @@ const SEVEN_INDICES: { name: string; code: string }[] = [
 ];
 
 // 内存缓存（5分钟）
+/** 缓存的是单个指数结果（fetchSingleIndex 的返回），不是批量响应体 */
 interface CacheItem {
-  data: any;
+  data: IndexResult;
   timestamp: number;
 }
+
+/** 新浪日K行：字段全是字符串 */
+interface SinaDailyRow {
+  day?: string;
+  date?: string;
+  open?: string;
+  close?: string;
+  high?: string;
+  low?: string;
+  volume?: string;
+  amount?: string;
+  turnover?: string;
+}
+
+/** 腾讯日K行：数组形式 [date, open, close, high, low, volume] */
+type TencentDailyRow = string[];
 const cache = new Map<string, CacheItem>();
 const CACHE_TTL = 5 * 60 * 1000;
 
@@ -98,9 +115,9 @@ async function fetchSinaDailyK(code: string, dateStr: string): Promise<{
     if (!text || text.includes("null") || text.length < 10) return null;
 
     // 返回 JSON 数组
-    let data: any[];
+    let data: SinaDailyRow[];
     try {
-      data = JSON.parse(text);
+      data = JSON.parse(text) as SinaDailyRow[];
     } catch {
       return null;
     }
@@ -109,7 +126,7 @@ async function fetchSinaDailyK(code: string, dateStr: string): Promise<{
 
     // 找指定日期的K线
     const targetDate = dateStr.replace(/-/g, "");
-    let found = data.find((d: any) => {
+    let found = data.find((d) => {
       const dStr = (d.day || d.date || "").replace(/-/g, "");
       return dStr === targetDate;
     });
@@ -118,12 +135,12 @@ async function fetchSinaDailyK(code: string, dateStr: string): Promise<{
     if (!found) found = data[data.length - 1];
 
     return {
-      open: parseFloat(found.open) || 0,
-      close: parseFloat(found.close) || 0,
-      high: parseFloat(found.high) || 0,
-      low: parseFloat(found.low) || 0,
-      volume: parseFloat(found.volume) || 0,
-      amount: parseFloat(found.amount || found.turnover) || 0,
+      open: parseFloat(found.open ?? "") || 0,
+      close: parseFloat(found.close ?? "") || 0,
+      high: parseFloat(found.high ?? "") || 0,
+      low: parseFloat(found.low ?? "") || 0,
+      volume: parseFloat(found.volume ?? "") || 0,
+      amount: parseFloat(found.amount ?? found.turnover ?? "") || 0,
       date: found.day || found.date || dateStr,
     };
   } catch {
@@ -156,12 +173,14 @@ async function fetchTencentDailyK(code: string, dateStr: string): Promise<{
     clearTimeout(timeout);
 
     if (!res.ok) return null;
-    const json = await res.json();
-    const dayData = json?.data?.[code]?.qfqday || json?.data?.[code]?.day;
+    const json: unknown = await res.json();
+    const codeData = (json as { data?: Record<string, { qfqday?: TencentDailyRow[]; day?: TencentDailyRow[] }> })
+      ?.data?.[code];
+    const dayData = codeData?.qfqday || codeData?.day;
     if (!Array.isArray(dayData) || dayData.length === 0) return null;
 
     const targetDate = dateStr.replace(/-/g, "");
-    let found = dayData.find((d: any[]) => {
+    let found = dayData.find((d: TencentDailyRow) => {
       const dStr = (d[0] || "").replace(/-/g, "");
       return dStr === targetDate;
     });
@@ -266,16 +285,16 @@ async function fetchSingleIndex(name: string, code: string, dateStr: string): Pr
           },
         });
         if (res.ok) {
-          const data = JSON.parse(await res.text());
+          const data = JSON.parse(await res.text()) as SinaDailyRow[];
           if (Array.isArray(data) && data.length >= 2) {
-            const targetIdx = data.findIndex((d: any) =>
+            const targetIdx = data.findIndex((d) =>
               (d.day || "").replace(/-/g, "") === (dateStr || today).replace(/-/g, "")
             );
             if (targetIdx > 0) {
-              prevClose = parseFloat(data[targetIdx - 1].close) || 0;
+              prevClose = parseFloat(data[targetIdx - 1].close ?? "") || 0;
             } else if (targetIdx === -1 && data.length >= 2) {
               // 没找到目标日，用最后一根的前一根作昨收
-              prevClose = parseFloat(data[data.length - 2].close) || 0;
+              prevClose = parseFloat(data[data.length - 2].close ?? "") || 0;
             }
           }
         }
@@ -454,11 +473,12 @@ export async function GET(request: Request) {
       failed: failedResults.map((r) => ({ name: r.name, error: r.error })),
       sourceNote: "新浪财经",
     });
-  } catch (err: any) {
+  } catch (err: unknown) {
+    const message = err instanceof Error ? err.message : String(err);
     return NextResponse.json(
       {
         success: false,
-        error: err.message || "批量获取失败",
+        error: message || "批量获取失败",
         sourceNote: "新浪财经",
       },
       { status: 500 }

@@ -31,8 +31,99 @@ export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
 
 const CACHE_TTL = 30 * 60 * 1000;
+
+/** 龙虎榜主列表条目（中文 key 是前端契约，不要改成英文） */
+interface LhbItem {
+  代码: string;
+  名称: string;
+  收盘价: number;
+  涨跌幅: number;
+  龙虎榜净买额: number;
+  龙虎榜买入额: number;
+  龙虎榜卖出额: number;
+  龙虎榜成交额: number;
+  市场总成交额: number;
+  换手率: number;
+  上榜原因: string;
+  上榜日: string;
+  三日上榜: boolean;
+  三日上榜原因: string;
+  净额类型: string;
+}
+
+/** 席位明细条目（中文 key 是前端契约） */
+interface LhbSeatDetail {
+  代码: string;
+  名称: string;
+  交易营业部名称: string;
+  方向: string;
+  买入金额: number;
+  卖出金额: number;
+  净额: number;
+  净额类型: string;
+  上榜原因: string;
+}
+
+/** 缓存与响应体里的数据体；items 依 type 而定：龙虎榜或大宗交易 */
+interface LhbPayload {
+  items: LhbItem[] | BlockTradeItem[];
+  seat_details?: LhbSeatDetail[];
+  date: string;
+  total?: number;
+  total_seat_deals?: number;
+  data_source?: string;
+}
+
+/** 静态文件读取返回：兼容旧格式 { date, items, ... }，字段都可能缺 */
+interface LhbStaticFile {
+  items?: LhbItem[];
+  seat_details?: LhbSeatDetail[];
+  date?: string;
+  total?: number;
+  total_seat_deals?: number;
+  data_source?: string;
+}
+
+/** 缓存条目：完整响应体 */
+interface LhbCacheData {
+  success: boolean;
+  data: LhbPayload;
+  error?: string;
+}
+
+/** 大宗交易条目（中文 key 是前端契约） */
+interface BlockTradeItem {
+  证券代码: string;
+  证券简称: string;
+  成交价: number;
+  收盘价: number;
+  涨跌幅: number;
+  溢折率: number;
+  成交量: number;
+  成交额: number;
+  成交量万股: number;
+  成交额万元: number;
+  买方营业部: string;
+  卖方营业部: string;
+  交易日期: string;
+}
+
+/** 东方财富 datacenter 接口的原始行（字段全大写，值多为字符串） */
+interface EastmoneyRawRow {
+  SECURITY_CODE?: string;
+  SECURITY_NAME_ABBR?: string;
+  DEAL_PRICE?: string | number;
+  DEAL_VOLUME?: string | number;
+  DEAL_AMT?: string | number;
+  BUYER_NAME?: string;
+  SELLER_NAME?: string;
+  CLOSE_PRICE?: string | number;
+  CHANGE_RATE?: string | number;
+  PREMIUM_RATIO?: string | number;
+}
+
 let cache: {
-  data: any;
+  data: LhbCacheData;
   timestamp: number;
   dateKey: string;
   typeKey: string;
@@ -41,12 +132,12 @@ let cache: {
 /**
  * 从静态文件读取（兼容旧格式：{date, items, ...}）
  */
-function readStaticFile(fileName: string): any | null {
+function readStaticFile(fileName: string): LhbStaticFile | null {
   try {
     const filePath = path.join(process.cwd(), "public", "lhb-data", fileName);
     if (!fs.existsSync(filePath)) return null;
     const content = fs.readFileSync(filePath, "utf-8");
-    const result = JSON.parse(content);
+    const result = JSON.parse(content) as LhbStaticFile;
     if (result.items && Array.isArray(result.items)) {
       return result;
     }
@@ -61,8 +152,8 @@ function readStaticFile(fileName: string): any | null {
  * 返回：{ items, seat_details }（中文key，兼容前端）
  */
 async function fetchLhbRealtime(dateStr: string): Promise<{
-  items: any[];
-  seat_details: any[];
+  items: LhbItem[];
+  seat_details: LhbSeatDetail[];
   date: string;
   total_seat_deals: number;
 } | null> {
@@ -178,8 +269,8 @@ async function fetchLhbRealtime(dateStr: string): Promise<{
     }
 
     // 生成主列表（按当日净买入降序）
-    const items: any[] = [];
-    const seatDetails: any[] = [];
+    const items: LhbItem[] = [];
+    const seatDetails: LhbSeatDetail[] = [];
 
     for (const stock of stockMap.values()) {
       // 主列表：只展示当日上榜的股票，三日原因作为标签
@@ -282,7 +373,7 @@ async function fetchLhbRealtime(dateStr: string): Promise<{
  * 大宗交易实时数据（东方财富 datacenter RPT_DATA_BLOCKTRADE）
  */
 async function fetchBlockTradeRealtime(dateStr: string): Promise<{
-  items: any[];
+  items: BlockTradeItem[];
   date: string;
   total: number;
 } | null> {
@@ -313,22 +404,23 @@ async function fetchBlockTradeRealtime(dateStr: string): Promise<{
     } as RequestInit);
 
     if (!res.ok) return null;
-    const json = await res.json();
-    const rawData = json?.result?.data || [];
+    const json: unknown = await res.json();
+    const rawData =
+      (json as { result?: { data?: EastmoneyRawRow[] } })?.result?.data ?? [];
     if (!Array.isArray(rawData) || rawData.length === 0) return null;
 
-    const items: any[] = [];
+    const items: BlockTradeItem[] = [];
     for (const raw of rawData) {
       const code = String(raw.SECURITY_CODE || "");
       const name = String(raw.SECURITY_NAME_ABBR || "");
-      const price = parseFloat(raw.DEAL_PRICE) || 0;
-      const volume = parseFloat(raw.DEAL_VOLUME) || 0;
-      const amount = parseFloat(raw.DEAL_AMT) || 0;
+      const price = parseFloat(String(raw.DEAL_PRICE ?? "")) || 0;
+      const volume = parseFloat(String(raw.DEAL_VOLUME ?? "")) || 0;
+      const amount = parseFloat(String(raw.DEAL_AMT ?? "")) || 0;
       const buyer = String(raw.BUYER_NAME || "");
       const seller = String(raw.SELLER_NAME || "");
-      const closePrice = parseFloat(raw.CLOSE_PRICE) || 0;
-      const changeRate = parseFloat(raw.CHANGE_RATE) || 0;
-      const premiumRatio = parseFloat(raw.PREMIUM_RATIO) || 0;
+      const closePrice = parseFloat(String(raw.CLOSE_PRICE ?? "")) || 0;
+      const changeRate = parseFloat(String(raw.CHANGE_RATE ?? "")) || 0;
+      const premiumRatio = parseFloat(String(raw.PREMIUM_RATIO ?? "")) || 0;
 
       items.push({
         证券代码: code,
@@ -438,7 +530,7 @@ export async function GET(request: NextRequest) {
   if (dateStr) {
     const compactDate = dateStr.replace(/-/g, "");
     const staticData = readStaticFile(`${compactDate}.json`);
-    if (staticData) {
+    if (staticData?.items) {
       const resp = {
         success: true,
         data: {
@@ -457,7 +549,7 @@ export async function GET(request: NextRequest) {
   // ========== 第二优先级：latest.json（仅在没传date时用）==========
   if (!dateStr) {
     const latestData = readStaticFile("latest.json");
-    if (latestData) {
+    if (latestData?.items) {
       const resp = {
         success: true,
         data: {

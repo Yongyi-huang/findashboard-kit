@@ -241,7 +241,6 @@ export async function POST(request: NextRequest) {
     ];
 
     const stream = client.stream(messages, {
-      model: "doubao-seed-2-0-lite-260215",
       temperature: 0.7,
       thinking: "enabled",
     });
