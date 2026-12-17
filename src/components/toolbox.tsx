@@ -2,15 +2,27 @@
 
 import { useState, useRef, useEffect, useCallback } from 'react';
 import { toast } from 'sonner';
-import type { ExportFormat } from '@/hooks/use-export-report';
+import type { ExportFormat, ExportSize } from '@/hooks/use-export-report';
 
 interface ToolboxProps {
-  onExport: (format: ExportFormat) => void;
+  onExport: (format: ExportFormat, size: ExportSize) => void;
   isExporting?: boolean;
 }
 
+/**
+ * 导出尺寸。此前 use-export-report.ts 里已经定义了三档（desktop/tablet/mobile），
+ * 但这里只传 format，导出永远走 1024px 的桌面版 —— 手机上导出的图字小到看不清。
+ * 三档只影响栅格化宽度，页面 CSS 已有对应的 .export-tablet / .export-mobile 规则。
+ */
+const SIZE_OPTIONS: Array<{ value: ExportSize; label: string; desc: string }> = [
+  { value: 'desktop', label: '电脑横版', desc: '1024px' },
+  { value: 'tablet', label: '平板横版', desc: '800px' },
+  { value: 'mobile', label: '手机竖版', desc: '420px' },
+];
+
 export function Toolbox({ onExport, isExporting = false }: ToolboxProps) {
   const [open, setOpen] = useState(false);
+  const [size, setSize] = useState<ExportSize>('desktop');
   const dropdownRef = useRef<HTMLDivElement>(null);
   const buttonRef = useRef<HTMLButtonElement>(null);
 
@@ -56,9 +68,9 @@ export function Toolbox({ onExport, isExporting = false }: ToolboxProps) {
   const handleExportClick = useCallback(
     (format: ExportFormat) => {
       setOpen(false);
-      onExport(format);
+      onExport(format, size);
     },
-    [onExport],
+    [onExport, size],
   );
 
   return (
@@ -102,10 +114,10 @@ export function Toolbox({ onExport, isExporting = false }: ToolboxProps) {
         {open && !isExporting && (
           <div
             ref={dropdownRef}
-            className="absolute right-0 top-full mt-2 w-52 rounded-xl border border-border bg-surface dark:bg-surface-secondary shadow-xl z-50 overflow-hidden"
+            className="absolute right-0 top-full mt-2 w-56 rounded-xl border border-border bg-surface dark:bg-surface-secondary shadow-xl z-50 overflow-hidden"
           >
             <div className="px-4 pt-3 pb-1">
-              <span className="text-[10px] text-text-muted uppercase tracking-wider">分享</span>
+              <span className="text-[11px] text-text-muted uppercase tracking-wider">分享</span>
             </div>
             <button
               onClick={handleShare}
@@ -125,7 +137,30 @@ export function Toolbox({ onExport, isExporting = false }: ToolboxProps) {
             <div className="h-px bg-border/50" />
 
             <div className="px-4 pt-3 pb-1">
-              <span className="text-[10px] text-text-muted uppercase tracking-wider">导出完整日报</span>
+              <span className="text-[11px] text-text-muted uppercase tracking-wider">导出尺寸</span>
+            </div>
+            <div className="flex gap-1 px-4 pb-2">
+              {SIZE_OPTIONS.map((option) => (
+                <button
+                  key={option.value}
+                  type="button"
+                  onClick={() => setSize(option.value)}
+                  title={option.desc}
+                  className={`flex-1 rounded-md px-1.5 py-1.5 text-[11px] transition-colors ${
+                    size === option.value
+                      ? 'bg-primary/12 font-medium text-primary'
+                      : 'text-text-muted hover:bg-surface-secondary hover:text-text-primary'
+                  }`}
+                >
+                  {option.label}
+                </button>
+              ))}
+            </div>
+
+            <div className="h-px bg-border/50" />
+
+            <div className="px-4 pt-3 pb-1">
+              <span className="text-[11px] text-text-muted uppercase tracking-wider">导出完整日报</span>
             </div>
             <button
               onClick={() => handleExportClick('png')}
@@ -137,7 +172,7 @@ export function Toolbox({ onExport, isExporting = false }: ToolboxProps) {
                 </svg>
                 <span>PNG 无损图片</span>
               </span>
-              <span className="text-[10px] text-text-muted">推荐</span>
+              <span className="text-[11px] text-text-muted">推荐</span>
             </button>
             <button
               onClick={() => handleExportClick('jpg')}

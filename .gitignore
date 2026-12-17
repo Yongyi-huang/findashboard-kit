@@ -73,9 +73,19 @@ Desktop.ini
 .codegraph/
 
 # ===== 使用者自己的数据（默认不入库，避免误把行情内容提交到公开仓库）=====
+# 页面「设置」里填的 AI 连接密钥，绝不入库（仓库是公开的）
+data/llm-config.json
 # 想版本化自己的数据时，删掉下面两行即可
 data/reports/*.json
 data/events/*.json
+# 后续事件日程（采集数据，与 events 同策略不入库）
+data/schedule/*.json
+# 历史日报本地回滚备份，不入库
+data/reports/.backup/
+# 页面手动导出的单页 HTML（本地一次性产物，不入库）
+page-events.html
+# 盘中板块分时采样，逐日累积，不入库
+data/intraday/*.json
 
 # ===== 运行时抓取缓存（由 API 路由写入 public/，不入库）=====
 public/**/*.json

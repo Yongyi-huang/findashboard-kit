@@ -2,6 +2,7 @@
 
 import type { ReportData } from '@/lib/types';
 import { dashboardConfig } from '@/config/dashboard.config';
+import { SectionCard, SectionTitle } from '@/components/ui/section-card';
 import { IntradaySectorsChart, SectorChart, FundsChart, IndexChangesChart } from './charts';
 
 interface Props {
@@ -12,42 +13,33 @@ interface Props {
 export function PageStrategy({ data, section }: Props) {
   if (section === 'signals') {
     return (
-      <div className="grid grid-cols-2 gap-3">
-        <div className="bg-surface border border-border rounded-lg p-4">
-          <div className="text-sm text-text-secondary font-semibold mb-1 flex items-center gap-1.5">
-            <span className="inline-block w-1 h-3 bg-primary rounded-sm" />
-            盘中异动板块
-          </div>
+      <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
+        <SectionCard>
+          <SectionTitle>盘中异动板块</SectionTitle>
           <IntradaySectorsChart data={data.charts} />
-        </div>
-        <div className="bg-surface border border-border rounded-lg p-4">
-          <div className="text-sm text-text-secondary font-semibold mb-1 flex items-center gap-1.5">
-            <span className="inline-block w-1 h-3 bg-primary rounded-sm" />
-            板块涨跌排行
-          </div>
+        </SectionCard>
+        <SectionCard>
+          <SectionTitle>板块涨跌排行</SectionTitle>
           <SectorChart data={data.charts} />
-        </div>
-        <div className="bg-surface border border-border rounded-lg p-4">
-          <div className="text-sm text-text-secondary font-semibold mb-1 flex items-center gap-1.5">
-            <span className="inline-block w-1 h-3 bg-primary rounded-sm" />
-            主力资金流向对比
+        </SectionCard>
+        <SectionCard>
+          <SectionTitle>行业主力资金流向</SectionTitle>
+          <div className="mb-2 text-[11px] text-text-caption">
+            今日行业净流入横截面 · 同花顺行业资金流口径 · 收盘后截面
           </div>
           <FundsChart data={data.charts} />
-        </div>
-        <div className="bg-surface border border-border rounded-lg p-4">
-          <div className="text-sm text-text-secondary font-semibold mb-1 flex items-center gap-1.5">
-            <span className="inline-block w-1 h-3 bg-primary rounded-sm" />
-            七指数当日涨跌幅对比
-          </div>
+        </SectionCard>
+        <SectionCard>
+          <SectionTitle>七指数当日涨跌幅对比</SectionTitle>
           <IndexChangesChart data={data.charts} date={data.date} indexDetails={data.charts.indexChanges?.details} />
-        </div>
+        </SectionCard>
       </div>
     );
   }
 
   // Default: footer
   return (
-    <div className="text-center py-4 text-[10px] text-text-muted">
+    <div className="text-center py-4 text-[11px] text-text-muted">
       {dashboardConfig.site.name} · {data.dateLabel} · {dashboardConfig.site.disclaimer}
     </div>
   );

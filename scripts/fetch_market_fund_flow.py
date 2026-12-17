@@ -2,6 +2,11 @@
 """
 使用 akshare 获取大盘主力资金流向数据
 数据来源：东方财富网-数据中心-资金流向-大盘
+
+注意：akshare 1.20.45 起 stock_market_fund_flow 已更名为
+stock_fund_flow_market_em，旧名在 1.20.74 下直接 AttributeError。
+日报流水线实际走 skills/market-sentiment-methodology/scripts/fetch_snapshot.py
+里的 fetch_market_fund_flow()，本脚本保留为独立 CLI 工具，口径保持一致。
 """
 
 import akshare as ak
@@ -21,7 +26,7 @@ def fetch_market_fund_flow(days: int = 10) -> list:
         资金流向数据列表
     """
     try:
-        df = ak.stock_market_fund_flow()
+        df = ak.stock_fund_flow_market_em()
         
         # 取最近 N 天数据
         df = df.tail(days)

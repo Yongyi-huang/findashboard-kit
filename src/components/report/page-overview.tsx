@@ -2,11 +2,13 @@
 
 import { useState, useEffect } from 'react';
 import type { ReportData, DailyEvent, MarketData } from '@/lib/types';
-import { ThermoChart, LimitsChart, LadderChart } from './charts';
+import { LimitsChart } from './charts';
+import { SectionCard, SectionTitle } from '@/components/ui/section-card';
 import { LadderSection } from './ladder-section';
-import { getCatalystUrl, isGenericHomepage } from '@/lib/utils';
 import { quotePools } from '@/lib/quote-corpus';
 import { resolveTemperature } from '@/lib/temperature';
+import { parseDate } from '@/lib/date';
+import { getLunarDate } from '@/lib/lunar';
 
 /** /api/stock-quote 的返回体（与 route 里的 StockQuoteResult 对应） */
 interface StockQuote {
@@ -60,7 +62,6 @@ export function PageOverview({ data, marketData, showAll, section, events }: Pro
   const [stockData, setStockData] = useState<StockQuote | null>(null);
   const [stockLoading, setStockLoading] = useState(false);
   const [stockError, setStockError] = useState(false);
-  const [hoveredEvent, setHoveredEvent] = useState<number | null>(null);
   // 财联社电报（外部/内部因素用）
   const [telegraphData, setTelegraphData] = useState<{
     external: TelegraphItem[];
@@ -123,18 +124,18 @@ export function PageOverview({ data, marketData, showAll, section, events }: Pro
               {item.content?.slice(0, 60)}...
             </div>
             <div className="flex items-center gap-2 mt-1">
-              <span className="text-[10px] text-text-muted">
+              <span className="text-[11px] text-text-muted">
                 {item.pub_time}
               </span>
               {item.category && (
                 <span
-                  className="text-[10px] px-1.5 py-0.5 rounded"
+                  className="text-[11px] px-1.5 py-0.5 rounded"
                   style={{ backgroundColor: 'rgba(37, 99, 235, 0.08)', color: '#2563eb' }}
                 >
                   {item.category}
                 </span>
               )}
-              <span className="text-[10px] text-accent-blue opacity-0 group-hover:opacity-100 transition-opacity ml-auto">
+              <span className="text-[11px] text-accent-blue opacity-0 group-hover:opacity-100 transition-opacity ml-auto">
                 原文 →
               </span>
             </div>
@@ -156,13 +157,10 @@ export function PageOverview({ data, marketData, showAll, section, events }: Pro
     );
 
     return (
-      <div className="grid grid-cols-2 gap-4">
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
         {/* 外部因素 */}
-        <div className="dark:bg-card-content bg-card-content dark:border-border border-border rounded-[16px] p-6 glass-card">
-          <div className="text-[15px] dark:text-text-secondary text-text-secondary font-semibold mb-4 flex items-center justify-between">
-            <span>海外市场当日讯息</span>
-            <span className="text-[10px] font-normal text-text-muted">财联社电报</span>
-          </div>
+        <SectionCard className="p-6">
+          <SectionTitle extra="财联社电报">海外市场当日讯息</SectionTitle>
           {telegraphLoading ? renderLoading() : telegraphError ? (
             <div className="text-xs text-text-muted py-8 text-center">新闻加载失败</div>
           ) : telegraphData?.external?.length ? (
@@ -170,13 +168,10 @@ export function PageOverview({ data, marketData, showAll, section, events }: Pro
           ) : (
             <div className="text-xs text-text-muted py-8 text-center">暂无相关新闻</div>
           )}
-        </div>
+        </SectionCard>
         {/* 内部因素 */}
-        <div className="dark:bg-card-content bg-card-content dark:border-border border-border rounded-[16px] p-6 glass-card">
-          <div className="text-[15px] dark:text-text-secondary text-text-secondary font-semibold mb-4 flex items-center justify-between">
-            <span>国内市场当日讯息</span>
-            <span className="text-[10px] font-normal text-text-muted">财联社电报</span>
-          </div>
+        <SectionCard className="p-6">
+          <SectionTitle extra="财联社电报">国内市场当日讯息</SectionTitle>
           {telegraphLoading ? renderLoading() : telegraphError ? (
             <div className="text-xs text-text-muted py-8 text-center">新闻加载失败</div>
           ) : telegraphData?.internal?.length ? (
@@ -184,7 +179,7 @@ export function PageOverview({ data, marketData, showAll, section, events }: Pro
           ) : (
             <div className="text-xs text-text-muted py-8 text-center">暂无相关新闻</div>
           )}
-        </div>
+        </SectionCard>
       </div>
     );
   }
@@ -272,7 +267,7 @@ export function PageOverview({ data, marketData, showAll, section, events }: Pro
                   <div className="text-sm mb-2" style={{ color: '#ef4444' }}>
                     个股行情加载失败，请刷新页面
                   </div>
-                  <div className="text-[10px]" style={{ color: 'var(--text-muted)' }}>
+                  <div className="text-[11px]" style={{ color: 'var(--text-muted)' }}>
                     数据源：多源免费行情接口
                   </div>
                 </div>
@@ -323,7 +318,7 @@ export function PageOverview({ data, marketData, showAll, section, events }: Pro
               )}
 
               {/* 底部提示 */}
-              <div className="mt-5 text-[10px] text-center" style={{ color: 'var(--text-muted)' }}>
+              <div className="mt-5 text-[11px] text-center" style={{ color: 'var(--text-muted)' }}>
                 点击空白处关闭弹窗
               </div>
             </div>
@@ -332,24 +327,23 @@ export function PageOverview({ data, marketData, showAll, section, events }: Pro
       </>
     );
   }
-  // 解析日期信息
-  const dateInfo = data.date ? new Date(data.date) : null;
-  const year = dateInfo?.getFullYear() ?? 2026;
-  const month = dateInfo?.getMonth() ?? 6; // 0-indexed
-  const day = dateInfo?.getDate() ?? 27;
+  // 解析日期信息 —— 一律走 date.ts 的 parseDate（固定 UTC 零点），
+  // 不能用 new Date(data.date)：那是按本地时区解析，UTC+8 之外的机器会整体差一天。
+  const dateInfo = data.date ? parseDate(data.date) : null;
+  const year = dateInfo?.getUTCFullYear() ?? 2026;
+  const month = dateInfo?.getUTCMonth() ?? 0; // 0-indexed
+  const day = dateInfo?.getUTCDate() ?? 1;
   const weekdays = ['日', '一', '二', '三', '四', '五', '六'];
-  const weekday = dateInfo ? weekdays[dateInfo.getDay()] : '日';
+  const weekday = dateInfo ? weekdays[dateInfo.getUTCDay()] : '一';
 
-  // 获取高重要性事件，最多4个
-  const majorEvents = (events || []).filter(e => e.importance === 'high').slice(0, 4);
+  // 农历：ICU 中国历实时换算，ICU 不可用时回退为不显示（不渲染假数据）
+  const lunar = data.date ? getLunarDate(data.date) : null;
 
   // 根据实际行情数据判断看多/看空（优先使用 MarketData）
   const upNum = marketData.advance ?? 0;
   const downNum = marketData.decline ?? 0;
   // 根据当日盘面和市场行情选择契合的投资名言
   const isUp = upNum > downNum;
-  const sentimentText = isUp ? '看涨' : '看跌';
-  const sentimentColor = isUp ? '#ef4444' : '#22c55e';
 
   // 判断市场状态（强势/弱势/震荡）
   const upDownRatio = upNum / (upNum + downNum);
@@ -367,43 +361,18 @@ export function PageOverview({ data, marketData, showAll, section, events }: Pro
 
   const todayQuote = quotePool[day % quotePool.length];
 
-  // 根据双师观点和行情生成宜忌
-  const directions = data.directions || [];
-  const greenItems = directions.find(d => d.type === 'green')?.items || [];
-  const redItems = directions.find(d => d.type === 'red')?.items || [];
-  const yellowItems = directions.find(d => d.type === 'yellow')?.items || [];
-
-  // 宜：可关注方向 + 积极操作建议
-  const yiActions = ['持仓观望', '逢低布局', '精选个股', '控制仓位', '持有主线'];
-  const yiDirection = greenItems[0] || yellowItems[0] || '主线方向';
-  const yiAction = isUp ? yiActions[day % yiActions.length] : '持仓观望';
-  const yi = `${yiAction} · ${yiDirection}`;
-
-  // 忌：需谨慎/不追高方向 + 消极操作建议
-  const jiActions = ['追涨杀跌', '频繁交易', '满仓操作', '盲目跟风', '情绪化交易'];
-  const jiDirection = redItems[0] || '高标股';
-  const jiAction = isUp ? '追涨杀跌' : jiActions[day % jiActions.length];
-  const ji = `${jiAction} · ${jiDirection}`;
-
   return (
     <div className="space-y-3">
       {/* Main Title with Event Dots on Both Sides */}
       <div className="text-center py-6 relative" style={{ minHeight: '180px' }}>
-        {/* 农历日期行（装饰性） */}
-        <div className="flex items-center justify-center gap-2 mb-3">
-          <div className="h-px flex-1 max-w-[80px] bg-surface-secondary" />
-          <span className="text-[11px] dark:text-text-muted text-text-secondary">丙午（马年）六月{(() => {
-            const n = day;
-            const cnNums = ['初', '十', '廿', '三'];
-            if (n <= 10) return '初' + ['一','二','三','四','五','六','七','八','九','十'][n - 1];
-            if (n === 20) return '二十';
-            if (n === 30) return '三十';
-            const tens = Math.floor(n / 10); // 1 or 2
-            const ones = n % 10;
-            return cnNums[tens] + ['一','二','三','四','五','六','七','八','九'][ones - 1];
-          })()}</span>
-          <div className="h-px flex-1 max-w-[80px] bg-surface-secondary" />
-        </div>
+        {/* 农历日期行（装饰性）。日期由 lunar.ts 实时换算，不再写死「丙午（马年）六月」。 */}
+        {lunar && (
+          <div className="flex items-center justify-center gap-2 mb-3">
+            <div className="h-px flex-1 max-w-[80px] bg-surface-secondary" />
+            <span className="text-[11px] dark:text-text-muted text-text-secondary">{lunar.text}</span>
+            <div className="h-px flex-1 max-w-[80px] bg-surface-secondary" />
+          </div>
+        )}
 
         {/* 公历月份 */}
         <div className="text-[12px] dark:text-text-muted text-text-secondary mb-1">{year}年{month + 1}月</div>
@@ -414,41 +383,21 @@ export function PageOverview({ data, marketData, showAll, section, events }: Pro
         {/* 星期 */}
         <div className="text-base dark:text-text-muted text-text-secondary mb-3">星期{weekday}</div>
 
-        {/* 看涨/看跌 */}
-        <div className="text-sm font-semibold mb-3" style={{ color: sentimentColor }}>
-          {sentimentText}
-        </div>
-
         {/* 投资名言 */}
         <div className="text-[11px] dark:text-text-secondary text-text-muted italic mb-4 px-8">
           {todayQuote}
-        </div>
-
-        {/* 宜忌标签 */}
-        <div className="flex items-center justify-center gap-4 mb-4">
-          <div className="flex items-center gap-1.5">
-            <span className="inline-flex items-center justify-center w-5 h-5 rounded-full bg-danger text-[10px] text-text-primary font-bold">宜</span>
-            <span className="text-[11px] dark:text-text-primary text-text-muted">{yi}</span>
-          </div>
-          <div className="flex items-center gap-1.5">
-            <span className="inline-flex items-center justify-center w-5 h-5 rounded-full bg-success text-[10px] text-text-primary font-bold">忌</span>
-            <span className="text-[11px] dark:text-text-primary text-text-muted">{ji}</span>
-          </div>
         </div>
 
         {/* 主标题 */}
         <h1 className="text-2xl font-bold dark:text-white text-[#1d1d1f] leading-relaxed whitespace-pre-line">
           {data.mainTitle}
         </h1>
-        <div className="text-[10px] text-text-muted mt-1.5 italic">声明：本复盘仅为本人的股市思考历程，非荐股，请勿跟票。</div>
+        <div className="text-[11px] text-text-muted mt-1.5 italic">声明：本复盘仅为本人的股市思考历程，非荐股，请勿跟票。</div>
       </div>
 
-      {/* Thermometer - New Layout */}
-      <div className="glass-card">
-        <div className="text-[17px] dark:text-text-secondary text-text-secondary font-semibold mb-4 flex items-center gap-2">
-          <span className="inline-block w-1 h-4 bg-danger rounded-sm" />
-          市场情绪温度计 · 近 7 个交易日
-        </div>
+      {/* 情绪温度：竖向渐变温度计 + 近两周走势 */}
+      <SectionCard className="p-6">
+        <SectionTitle className="mb-4 text-[20px]">市场情绪温度计 · 近 7 个交易日</SectionTitle>
 
         <div className="flex gap-6">
           {/* Left 1/4: Vertical Thermometer with labels on left */}
@@ -481,7 +430,7 @@ export function PageOverview({ data, marketData, showAll, section, events }: Pro
                   <span className="text-primary dark:text-primary">深冰</span>
                 </div>
               </div>
-              
+
               {/* Thermometer */}
               <div className="relative h-full w-8 ml-20">
                 {/* Thermometer background */}
@@ -530,33 +479,32 @@ export function PageOverview({ data, marketData, showAll, section, events }: Pro
           </div>
         </div>
 
-        {/* 市场指标卡片 + 免责声明 */}
-        <div className="mt-6 bg-[#f0f4ff] dark:bg-[#1a1a2e] rounded-xl p-6">
-          <div className="grid grid-cols-5 gap-4 text-center">
+        {/* 市场指标卡片 */}
+        <div className="mt-6 rounded-xl border border-border bg-muted p-6">
+          <div className="grid grid-cols-2 gap-4 text-center sm:grid-cols-5">
             <div>
-              <div className="text-sm text-[#666] dark:text-[#999] mb-1">涨停家数</div>
-              <div className="text-3xl font-bold text-[#dc2626]">{data.summary?.limitUp ?? 0}</div>
+              <div className="mb-1 text-[12px] text-text-caption">涨停家数</div>
+              <div className="font-data text-[20px] font-bold text-up">{data.summary?.limitUp ?? 0}</div>
             </div>
             <div>
-              <div className="text-sm text-[#666] dark:text-[#999] mb-1">跌停家数</div>
-              <div className="text-3xl font-bold text-[#16a34a]">{data.summary?.limitDown ?? 0}</div>
+              <div className="mb-1 text-[12px] text-text-caption">跌停家数</div>
+              <div className="font-data text-[20px] font-bold text-down">{data.summary?.limitDown ?? 0}</div>
             </div>
             <div>
-              <div className="text-sm text-[#666] dark:text-[#999] mb-1">上涨家数</div>
-              <div className="text-3xl font-bold text-[#dc2626]">{data.summary?.advance ?? 0}</div>
+              <div className="mb-1 text-[12px] text-text-caption">上涨家数</div>
+              <div className="font-data text-[20px] font-bold text-up">{data.summary?.advance ?? 0}</div>
             </div>
             <div>
-              <div className="text-sm text-[#666] dark:text-[#999] mb-1">下跌家数</div>
-              <div className="text-3xl font-bold text-[#16a34a]">{data.summary?.decline ?? 0}</div>
+              <div className="mb-1 text-[12px] text-text-caption">下跌家数</div>
+              <div className="font-data text-[20px] font-bold text-down">{data.summary?.decline ?? 0}</div>
             </div>
             <div>
-              <div className="text-sm text-[#666] dark:text-[#999] mb-1">成交量</div>
-              <div className="text-3xl font-bold text-[#1f2937] dark:text-[#e5e7eb]">{data.summary?.turnover ? `${(data.summary.turnover / 10000).toFixed(1)}万亿` : '—'}</div>
+              <div className="mb-1 text-[12px] text-text-caption">成交量</div>
+              <div className="font-data text-[20px] font-bold text-text-primary">{data.summary?.turnover ? `${(data.summary.turnover / 10000).toFixed(1)}万亿` : '—'}</div>
             </div>
           </div>
-
         </div>
-      </div>
+      </SectionCard>
     </div>
   );
 }

@@ -2,11 +2,20 @@
 
 import { useEffect, useState } from 'react';
 import type { ReportData, DailyEvent, MarketData } from '@/lib/types';
+import type { HistoryAggregate } from '@/lib/history';
+import type { HealthItem } from '@/lib/health';
 import { PageOverview } from './page-overview';
+import { SectionCard, SectionTitle } from '@/components/ui/section-card';
 import { PageAnalysis } from './page-analysis';
 import { PageStrategy } from './page-strategy';
 import { InstitutionalViews } from './institutional-views';
 import GlobalMarketEvents from './global-market-events';
+import { MetricsCard } from './metrics-card';
+import { IndexTrendSection } from './index-trend-section';
+import { SectorStreakSection } from './sector-streak-section';
+import { WatchlistSection } from './watchlist-section';
+import { DataHealthPanel } from './data-health-panel';
+import { ReviewNotes } from './review-notes';
 
 const defaultMarketData: MarketData = {
   turnover: null,
@@ -79,9 +88,15 @@ function buildMarketDataFromReport(data: ReportData): MarketData {
 interface ReportViewerProps {
   data: ReportData;
   events?: DailyEvent[];
+  /** 跨日期聚合（多日走势 / 板块连续性 / 搜索索引），服务端算好传入 */
+  history?: HistoryAggregate;
+  /** 当日字段完整性检查结果 */
+  health?: HealthItem[];
+  /** data/reports/YYYY-MM-DD.json，健康度面板里显示 */
+  reportFile?: string;
 }
 
-export function ReportViewer({ data, events }: ReportViewerProps) {
+export function ReportViewer({ data, events, history, health, reportFile }: ReportViewerProps) {
   const [marketData, setMarketData] = useState<MarketData>(defaultMarketData);
 
   useEffect(() => {
@@ -151,6 +166,12 @@ export function ReportViewer({ data, events }: ReportViewerProps) {
       <div id="sec-temperature">
         <PageOverview data={data} marketData={marketData ?? undefined} showAll={false} events={events} />
       </div>
+
+      {/* 核心指标：metrics 的完整指标（含炸板率、中位数涨幅），此前从未渲染 */}
+      <div id="sec-metrics">
+        <MetricsCard metrics={data.metrics} />
+      </div>
+
       <div id="sec-catalysts">
         <PageOverview data={data} marketData={marketData ?? undefined} showAll={true} section="catalysts" />
       </div>
@@ -158,9 +179,21 @@ export function ReportViewer({ data, events }: ReportViewerProps) {
         <PageOverview data={data} marketData={marketData ?? undefined} showAll={true} section="ladder" />
       </div>
 
+      {/* 板块连续性：单日日报看不出「主线 vs 一日游」 */}
+      {history && history.streaks.length > 0 && (
+        <div id="sec-streaks">
+          <SectorStreakSection streaks={history.streaks} currentDate={data.date} />
+        </div>
+      )}
+
       {/* P2: 策略建议 */}
       <div id="sec-signals">
         <PageStrategy data={data} section="signals" />
+      </div>
+
+      {/* 指数 K 线 / 分时 / 指数涨跌幅对比：图表组件此前零引用 */}
+      <div id="sec-index-trend">
+        <IndexTrendSection data={data} />
       </div>
 
       {/* P3: 数据分析 */}
@@ -182,32 +215,61 @@ export function ReportViewer({ data, events }: ReportViewerProps) {
 
       {/* P6: 避雷提醒 */}
       {data.riskWarnings && (
-        <div id="sec-risk-warnings" className="bg-surface border border-border rounded-xl p-5">
-          <div className="text-[15px] text-text-secondary font-semibold mb-3 flex items-center gap-1.5">
-            <span className="inline-block w-1 h-3 bg-danger rounded-sm" />
-            避雷与提醒
-          </div>
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-            {data.riskWarnings.map((block, i) => (
-              <div key={i} className={`rounded-lg p-3 ${block.warning ? 'bg-warning/20/30 border border-warning/20' : 'bg-primary/20/30 border border-primary/20'}`}>
-                <div className={`text-[12px] font-bold mb-2 flex items-center gap-1.5 ${block.warning ? 'text-warning' : 'text-primary'}`}>
-                  {block.warning && <span>⚠</span>}
-                  {block.title}
+        <div id="sec-risk-warnings">
+          <SectionCard>
+            <SectionTitle>避雷与提醒</SectionTitle>
+            <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+              {data.riskWarnings.map((block, i) => (
+                <div
+                  key={i}
+                  className={`rounded-lg p-3 ${
+                    block.warning
+                      ? 'border border-warning/20 bg-warning/10'
+                      : 'border border-primary/20 bg-primary/10'
+                  }`}
+                >
+                  <div
+                    className={`mb-2 flex items-center gap-1.5 text-[13px] font-bold ${
+                      block.warning ? 'text-warning' : 'text-primary'
+                    }`}
+                  >
+                    {block.warning && <span aria-hidden>⚠</span>}
+                    {block.title}
+                  </div>
+                  <ul className="space-y-1.5">
+                    {block.items.map((item, j) => (
+                      <li key={j} className="flex gap-1.5 text-[12px] leading-relaxed text-text-secondary">
+                        <span className="shrink-0 text-text-muted">•</span>
+                        <span>{item}</span>
+                      </li>
+                    ))}
+                  </ul>
                 </div>
-                <ul className="space-y-1.5">
-                  {block.items.map((item, j) => (
-                    <li key={j} className="text-[11px] text-text-secondary leading-relaxed flex gap-1.5">
-                      <span className="text-text-muted shrink-0">•</span>
-                      <span>{item}</span>
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            ))}
-          </div>
+              ))}
+            </div>
+          </SectionCard>
         </div>
       )}
 
+      {/* 自选与关注：localStorage 本地，不上传 */}
+      <div id="sec-watchlist" data-export-hide>
+        <WatchlistSection />
+      </div>
+
+      {/* 复盘笔记：按日期存 localStorage */}
+      <div id="sec-notes">
+        <ReviewNotes date={data.date} />
+      </div>
+
+      {/* 数据健康度：把静默失败变成可见 */}
+      {health && health.length > 0 && (
+        <div id="sec-health" data-export-hide>
+          <DataHealthPanel items={health} file={reportFile ?? `data/reports/${data.date}.json`} />
+        </div>
+      )}
+
+      {/* 页脚免责声明：PageStrategy 的 default 分支就是页脚，此前从未被调用 */}
+      <PageStrategy data={data} />
     </div>
   );
 }

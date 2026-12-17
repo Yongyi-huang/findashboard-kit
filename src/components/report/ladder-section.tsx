@@ -2,7 +2,9 @@
 
 import { useState, useEffect, useMemo } from 'react';
 import type { ReportData } from '@/lib/types';
+import { SectionCard, SectionTitle } from '@/components/ui/section-card';
 import { LadderChart } from './charts';
+import { useWatchlist } from '@/hooks/use-watchlist';
 
 interface LadderSectionProps {
   data: ReportData;
@@ -13,6 +15,7 @@ export function LadderSection({ data, onOpenStockModal }: LadderSectionProps) {
   const [showTable, setShowTable] = useState(false);
   const [ladderQuotes, setLadderQuotes] = useState<Record<string, { price?: number; change_pct?: number }>>({});
   const [ladderQuotesLoading, setLadderQuotesLoading] = useState(false);
+  const { hasStock, toggleStock } = useWatchlist();
 
   // 解析连板高度
   const parseHeight = (h: string): number => {
@@ -163,48 +166,60 @@ export function LadderSection({ data, onOpenStockModal }: LadderSectionProps) {
             ? (changePct >= 0 ? '#dc2626' : '#16a34a')
             : undefined;
           return (
-            <button
-              key={ni}
-              type="button"
-              onClick={() => onOpenStockModal(name, stockCodeMap[name])}
-              className="w-full text-center transition-opacity hover:opacity-70 cursor-pointer leading-tight"
-            >
-              <span
-                style={{
-                  color: isTop ? '#eab308' : 'var(--text-primary)',
-                  fontWeight: isTop ? 'bold' : 'normal',
-                  fontSize: '10px',
-                }}
+            <div key={ni} className="flex items-center justify-center gap-0.5">
+              <button
+                type="button"
+                onClick={() => toggleStock(name)}
+                title={hasStock(name) ? '移出自选' : '加入自选'}
+                aria-label={hasStock(name) ? `把 ${name} 移出自选` : `把 ${name} 加入自选`}
+                className={`shrink-0 text-[10px] leading-none transition-colors ${
+                  hasStock(name) ? 'text-warning' : 'text-text-weak hover:text-warning'
+                }`}
               >
-                {name}
-              </span>
-              {quote && changePct !== undefined && (
+                {hasStock(name) ? '★' : '☆'}
+              </button>
+              <button
+                type="button"
+                onClick={() => onOpenStockModal(name, stockCodeMap[name])}
+                className="min-w-0 transition-opacity hover:opacity-70 cursor-pointer leading-tight"
+              >
                 <span
-                  className="block font-data"
                   style={{
-                    color: quoteColor,
-                    fontSize: '9px',
-                    fontWeight: 500,
-                    marginTop: '1px',
+                    color: isTop ? '#eab308' : 'var(--text-primary)',
+                    fontWeight: isTop || hasStock(name) ? 'bold' : 'normal',
+                    fontSize: '10px',
                   }}
                 >
-                  {changePct >= 0 ? '+' : ''}{changePct.toFixed(2)}%
+                  {name}
                 </span>
-              )}
-              {ladderQuotesLoading && !quote && (
-                <span
-                  className="block"
-                  style={{
-                    color: 'var(--text-muted)',
-                    fontSize: '8px',
-                    marginTop: '1px',
-                    opacity: 0.6,
-                  }}
-                >
-                  ...
-                </span>
-              )}
-            </button>
+                {quote && changePct !== undefined && (
+                  <span
+                    className="block font-data"
+                    style={{
+                      color: quoteColor,
+                      fontSize: '9px',
+                      fontWeight: 500,
+                      marginTop: '1px',
+                    }}
+                  >
+                    {changePct >= 0 ? '+' : ''}{changePct.toFixed(2)}%
+                  </span>
+                )}
+                {ladderQuotesLoading && !quote && (
+                  <span
+                    className="block"
+                    style={{
+                      color: 'var(--text-muted)',
+                      fontSize: '8px',
+                      marginTop: '1px',
+                      opacity: 0.6,
+                    }}
+                  >
+                    ...
+                  </span>
+                )}
+              </button>
+            </div>
           );
         })}
       </div>
@@ -213,22 +228,16 @@ export function LadderSection({ data, onOpenStockModal }: LadderSectionProps) {
 
   if (!data || !data.ladder) {
     return (
-      <div className="dark:bg-card-content bg-card-content dark:border-border border-border rounded-[16px] p-6 glass-card">
-        <div className="text-[17px] dark:text-text-secondary text-text-secondary font-semibold mb-4 flex items-center gap-2">
-          <span className="inline-block w-1 h-4 bg-warning rounded-sm" />
-          短线情绪·连板高标梯队
-        </div>
-        <div className="text-[13px] dark:text-text-muted text-text-secondary py-8 text-center">连板梯队数据加载失败，请刷新重试</div>
-      </div>
+      <SectionCard className="p-6">
+        <SectionTitle className="text-[20px]">短线情绪·连板高标梯队</SectionTitle>
+        <div className="text-[13px] text-text-muted py-8 text-center">连板梯队数据加载失败，请刷新重试</div>
+      </SectionCard>
     );
   }
 
   return (
-    <div className="dark:bg-card-content bg-card-content dark:border-border border-border rounded-[16px] p-6 glass-card">
-      <div className="text-[17px] dark:text-text-secondary text-text-secondary font-semibold mb-4 flex items-center gap-2">
-        <span className="inline-block w-1 h-4 bg-warning rounded-sm" />
-        短线情绪·连板高标梯队
-      </div>
+    <SectionCard className="p-6">
+      <SectionTitle className="text-[20px]">短线情绪·连板高标梯队</SectionTitle>
 
       {/* Chart */}
       <div className="mb-3">
@@ -250,7 +259,7 @@ export function LadderSection({ data, onOpenStockModal }: LadderSectionProps) {
       {hasTableData ? (
         <button
           onClick={() => setShowTable(!showTable)}
-          className="w-full text-xs text-primary hover:text-primary transition-colors flex items-center justify-center gap-1 py-1.5 border border-primary/20 rounded-lg hover:bg-primary/20/30"
+          className="w-full text-xs text-primary hover:text-primary transition-colors flex items-center justify-center gap-1 py-1.5 border border-primary/20 rounded-lg hover:bg-primary/10"
         >
           {showTable ? '收起连板表 ∧' : '展开连板表 ∨'}
         </button>
@@ -264,7 +273,7 @@ export function LadderSection({ data, onOpenStockModal }: LadderSectionProps) {
       {showTable && hasTableData && data.sectorDistribution && (
         <div className="mt-3 overflow-x-auto">
           <div className="text-[11px] mb-2 font-semibold" style={{ color: 'var(--text-primary)' }}>{data.date.slice(5).replace('-', '-')} 涨停热点分布图</div>
-          <table className="w-full text-[10px]" style={{ backgroundColor: 'var(--surface)', borderCollapse: 'collapse' }}>
+          <table className="w-full text-[11px]" style={{ backgroundColor: 'var(--surface)', borderCollapse: 'collapse' }}>
             <thead>
               <tr>
                 <th className="px-1.5 py-1 text-center font-medium sticky left-0 whitespace-nowrap" style={{ backgroundColor: 'var(--surface-secondary)', color: 'var(--text-muted)', border: '1px solid var(--border)' }}>涨停连板高度</th>
@@ -298,11 +307,11 @@ export function LadderSection({ data, onOpenStockModal }: LadderSectionProps) {
               })}
             </tbody>
           </table>
-          <div className="text-[9px] mt-2 text-black dark:text-white">
+          <div className="mt-2 text-[11px] text-text-caption">
             市场情绪看连板高度，题材热点看涨停家数（从左至右，从上到下涨停时间先后排序，黄色字体为强势股）
           </div>
         </div>
       )}
-    </div>
+    </SectionCard>
   );
 }

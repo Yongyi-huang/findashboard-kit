@@ -132,7 +132,7 @@ const markdownComponents: Components = {
     <h1 className="mb-1.5 mt-2.5 text-[15px] font-semibold first:mt-0">{children}</h1>
   ),
   h2: ({ children }) => (
-    <h2 className="mb-1.5 mt-2.5 text-[14px] font-semibold first:mt-0">{children}</h2>
+    <h2 className="mb-1.5 mt-2.5 text-[13px] font-semibold first:mt-0">{children}</h2>
   ),
   h3: ({ children }) => (
     <h3 className="mb-1 mt-2 text-[13px] font-semibold first:mt-0">{children}</h3>
@@ -293,9 +293,13 @@ export default function AIAvatars() {
 
       // 后端流式报错：把错误信息写进气泡（非用户主动中断场景）
       if (streamError && !streamContentRef.current) {
+        // 后端对「未配置 AI 连接」会返回可操作的引导文案，直接展示；其余错误用通用提示
+        const shown = streamError.includes("AI 连接未配置")
+          ? streamError
+          : "抱歉，服务出了点小问题，稍后再试吧。";
         setMessages((prev) => {
           const next = [...prev];
-          next[next.length - 1] = { role: "assistant", content: "抱歉，服务出了点小问题，稍后再试吧。" };
+          next[next.length - 1] = { role: "assistant", content: shown };
           return next;
         });
       } else if (!streamContentRef.current && !controller.signal.aborted) {
@@ -438,19 +442,19 @@ export default function AIAvatars() {
                   <div className="mt-3 space-y-1 lg:mt-4">
                     <div className="flex items-center gap-2.5">
                       <StyleIcon className={cn("h-4 w-4 shrink-0", theme.iconColor)} aria-hidden />
-                      <span className="w-10 shrink-0 text-[14px] font-medium text-[#94A3B8] dark:text-[#7C8896]">
+                      <span className="w-10 shrink-0 text-[13px] font-medium text-[#94A3B8] dark:text-[#7C8896]">
                         风格
                       </span>
-                      <span className="text-[13px] font-medium text-[#334155] dark:text-[#D6DEE8] md:text-[15px] lg:text-[16px]">
+                      <span className="text-[13px] font-medium text-[#334155] dark:text-[#D6DEE8] md:text-[15px] lg:text-[15px]">
                         {t.style}
                       </span>
                     </div>
                     <div className="flex items-center gap-2.5">
                       <SkillIcon className={cn("h-4 w-4 shrink-0", theme.iconColor)} aria-hidden />
-                      <span className="w-10 shrink-0 text-[14px] font-medium text-[#94A3B8] dark:text-[#7C8896]">
+                      <span className="w-10 shrink-0 text-[13px] font-medium text-[#94A3B8] dark:text-[#7C8896]">
                         擅长
                       </span>
-                      <span className="text-[13px] font-medium text-[#334155] dark:text-[#D6DEE8] md:text-[15px] lg:text-[16px]">
+                      <span className="text-[13px] font-medium text-[#334155] dark:text-[#D6DEE8] md:text-[15px] lg:text-[15px]">
                         {t.goodAt}
                       </span>
                     </div>

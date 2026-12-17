@@ -1,8 +1,6 @@
 'use client';
 
 import { useCallback, useRef, useState } from 'react';
-import { toPng, toJpeg } from 'html-to-image';
-import { jsPDF } from 'jspdf';
 import { dashboardConfig } from '@/config/dashboard.config';
 
 export type ExportFormat = 'png' | 'jpg' | 'pdf';
@@ -194,6 +192,8 @@ export function useExportReport(
         );
 
         // 4. Rasterize.
+        // 光栅化库按需加载：导出是低频操作，没有必要让它常驻首屏包
+        const { toPng, toJpeg } = await import('html-to-image');
 
         // PDF 使用更高像素比以保证打印清晰度
         const effectivePixelRatio = format === 'pdf' ? Math.max(pixelRatio, 2.5) : pixelRatio;
@@ -239,6 +239,8 @@ export function useExportReport(
         }
 
         if (format === 'pdf') {
+          // jsPDF 体积大（数百 KB），只有导出 PDF 时才值得付这个下载成本
+          const { jsPDF } = await import('jspdf');
           // 日报为长文档，统一使用纵向 A4
           const pdf = new jsPDF({
             orientation: 'portrait',
@@ -416,6 +418,11 @@ export function useExportReport(
       } finally {
         document.documentElement.classList.remove('exporting');
         document.body.classList.remove('exporting');
+        // 尺寸类必须一并清掉：之前只移除了 exporting，
+        // export-mobile / export-tablet 会一直留在 body 上，
+        // 让下一次导出（哪怕选的是电脑版）继续套用手机版排版。
+        document.documentElement.classList.remove(`export-${size}`);
+        document.body.classList.remove(`export-${size}`);
         setIsExporting(false);
       }
     },

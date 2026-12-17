@@ -1,11 +1,13 @@
 import { NextRequest } from "next/server";
-import { LLMClient, Config, HeaderUtils } from "@/lib/llm";
+import { LLMClient, Config, HeaderUtils, LLMNotConfiguredError } from "@/lib/llm";
 import {
   fetchTodayMarketSnapshot,
   formatMarketSnapshotForPrompt,
   todayInShanghai,
   WindError,
+  type MarketBreadth,
 } from "@/lib/wind";
+import { fetchTodayMarketSnapshotAkshare } from "@/lib/akshare-snapshot";
 import { loadPersonaSystemPrompt } from "@/lib/teacher-skills";
 import { resolvePersonaId, findPersona } from "@/config/personas.config";
 import {
@@ -20,7 +22,8 @@ export const dynamic = "force-dynamic";
 
 // 当日盘面数据缓存（进程内）：成功 10 分钟 TTL；Wind 不可用时负缓存 2 分钟，
 // 避免降级期间每条消息都等待 Wind 超时。
-let snapshotCache: { date: string; text: string | null; ts: number } | null = null;
+// 注入文本含「该人设的量能档位名」（马老师 / 钱多多各一套阶梯表），所以按人设分开缓存。
+const snapshotCacheByTeacher = new Map<string, { date: string; text: string | null; ts: number }>();
 const SNAPSHOT_TTL_MS = 10 * 60 * 1000;
 const SNAPSHOT_NEG_TTL_MS = 2 * 60 * 1000;
 
@@ -28,30 +31,53 @@ const SNAPSHOT_NEG_TTL_MS = 2 * 60 * 1000;
 // 之前这里硬编码了 doubao-seed-2-0-lite-260215，但它永远被 env 覆盖 —— 既是死代码，
 // 又让人误以为必须用豆包。审查环节可用 LLM_REVIEW_MODEL 单独配更强的模型。
 
-async function getMarketSnapshotText(): Promise<string | null> {
+/** 未配置 AI 连接时给出可操作的引导，其余错误仍用通用文案，避免把内部细节暴露给页面。 */
+function describeLlmError(err: unknown): string {
+  if (err instanceof LLMNotConfiguredError) {
+    return "AI 连接未配置：请点击页面右上角齿轮「设置」填写 Base URL、API Key 和模型名后再试";
+  }
+  return "生成失败，请稍后重试";
+}
+
+async function getMarketSnapshotText(teacher: string): Promise<string | null> {
   const today = todayInShanghai();
   const now = Date.now();
-  if (snapshotCache && snapshotCache.date === today) {
-    const ttl = snapshotCache.text ? SNAPSHOT_TTL_MS : SNAPSHOT_NEG_TTL_MS;
-    if (now - snapshotCache.ts < ttl) return snapshotCache.text;
+  const cacheKey = teacher || "ma";
+  const cached = snapshotCacheByTeacher.get(cacheKey);
+  if (cached && cached.date === today) {
+    const ttl = cached.text ? SNAPSHOT_TTL_MS : SNAPSHOT_NEG_TTL_MS;
+    if (now - cached.ts < ttl) return cached.text;
   }
+
+  // 主源：akshare（免费、无需密钥）——清单 2.1(1) 不依赖临时凭据
+  let snap: MarketBreadth | null = null;
   try {
-    const snap = await fetchTodayMarketSnapshot();
-    if (!snap) {
-      snapshotCache = { date: today, text: null, ts: now };
-      return null;
-    }
-    const text = formatMarketSnapshotForPrompt(snap);
-    snapshotCache = { date: today, text, ts: now };
-    return text;
+    snap = await fetchTodayMarketSnapshotAkshare();
   } catch (err) {
-    console.error(
-      "[ai-chat] Wind 盘面数据获取失败，降级为无数据对话:",
-      err instanceof WindError ? `${err.code} ${err.message}` : err,
-    );
-    snapshotCache = { date: today, text: null, ts: now };
+    console.error("[ai-chat] akshare 盘面数据获取失败:", err);
+  }
+
+  // 备源：Wind——清单 2.1(3) 可替换，一个失效时切换到另一个
+  if (!snap) {
+    try {
+      snap = await fetchTodayMarketSnapshot();
+    } catch (err) {
+      console.error(
+        "[ai-chat] Wind 盘面数据获取失败:",
+        err instanceof WindError ? `${err.code} ${err.message}` : err,
+      );
+    }
+  }
+
+  if (!snap) {
+    console.error("[ai-chat] 当日盘面数据两路源均不可用，降级为无数据对话");
+    snapshotCacheByTeacher.set(cacheKey, { date: today, text: null, ts: now });
     return null;
   }
+
+  const text = formatMarketSnapshotForPrompt(snap, teacher);
+  snapshotCacheByTeacher.set(cacheKey, { date: today, text, ts: now });
+  return text;
 }
 
 type SseEvent =
@@ -89,6 +115,19 @@ export async function POST(request: NextRequest) {
     const customHeaders = HeaderUtils.extractForwardHeaders(request.headers);
 
     const config = new Config();
+    // 未配置时不必再抓盘面行情（akshare 可能耗时十几秒），立即返回引导，避免用户干等
+    if (!config.configured) {
+      const errMsg = describeLlmError(new LLMNotConfiguredError());
+      return new Response(
+        `data: ${JSON.stringify({ type: "error", error: errMsg })}\n\ndata: [DONE]\n\n`,
+        {
+          headers: {
+            "Content-Type": "text/event-stream; charset=utf-8",
+            "Cache-Control": "no-cache, no-transform",
+          },
+        },
+      );
+    }
     const client = new LLMClient(config, customHeaders);
     // 审查是判断题，用 LLM_REVIEW_MODEL（缺省回退 LLM_MODEL）
     const reviewClient =
@@ -107,13 +146,13 @@ export async function POST(request: NextRequest) {
     ];
 
     // 注入今日客观盘面数据（来自 Wind；取不到则跳过，不影响对话）
-    const marketText = await getMarketSnapshotText();
+    const marketText = await getMarketSnapshotText(teacher);
     if (marketText) {
       msgArray.push({
         role: "system",
         content: `${marketText}
 
-以上为今日 A 股客观盘面数据（万得 Wind）。当用户问及今日/当日行情、情绪、量能、指数时，你应优先基于这些客观数字作答，并注明数据来源；回答里凡引用到具体数字必须与上面一致，不得编造。用户若问的是通用方法、历史经验或与今日盘面无关的问题，则按你的人设正常作答，不必强行引用这些数据。`,
+以上为今日 A 股客观盘面数据（数据来源见上方标注）。当用户问及今日/当日行情、情绪、量能、指数时，你应优先基于这些客观数字作答，并注明数据来源；回答里凡引用到具体数字必须与上面一致，不得编造。用户若问的是通用方法、历史经验或与今日盘面无关的问题，则按你的人设正常作答，不必强行引用这些数据。`,
       });
     }
 
@@ -241,7 +280,7 @@ export async function POST(request: NextRequest) {
           safeClose();
         } catch (err) {
           console.error("AI chat stream error:", err);
-          send({ type: "error", error: "生成失败，请稍后重试" });
+          send({ type: "error", error: describeLlmError(err) });
           safeEnqueue(encoder.encode("data: [DONE]\n\n"));
           safeClose();
         }
@@ -258,7 +297,7 @@ export async function POST(request: NextRequest) {
   } catch (error) {
     console.error("AI chat error:", error);
     return new Response(
-      JSON.stringify({ error: "服务异常，请稍后重试" }),
+      JSON.stringify({ error: describeLlmError(error) }),
       { status: 500, headers: { "Content-Type": "application/json" } },
     );
   }

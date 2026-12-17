@@ -4,9 +4,9 @@
 =======================
 数据源（全部通过 akshare 获取）：
   1. 东方财富股票新闻 (stock_news_em) — 带真实链接的权威财经新闻
-  2. 财联社全球资讯 (stock_info_global_cls) — A股核心消息面
-  3. 东方财富全球资讯 (stock_info_global_em) — 全球宏观 + 行业动态
-  4. 百度财经日历 (news_economic_baidu) — 宏观经济数据发布
+  2. 财联社全球资讯 (stock_news_global_cls) — A股核心消息面
+  3. 东方财富全球资讯 (stock_news_global_em) — 全球宏观 + 行业动态
+  4. 百度财经日历 (macro_calendar_baidu) — 宏观经济数据发布
 
 输出格式（每条事件）：
   {
@@ -240,9 +240,10 @@ def fetch_cls_global() -> tuple[list[dict], dict]:
     返回: (事件列表, 数据源状态)
     """
     events = []
-    source_status = {"name": "stock_info_global_cls", "status": "failed", "raw_count": 0, "error": ""}
+    source_status = {"name": "stock_news_global_cls", "status": "failed", "raw_count": 0, "error": ""}
     try:
-        df = ak.stock_info_global_cls()
+        # akshare 1.20.41+ 已将 stock_info_global_cls 更名为 stock_news_global_cls
+        df = ak.stock_news_global_cls(symbol='全部')
         source_status["status"] = "success"
         if df.empty:
             source_status["raw_count"] = 0
@@ -289,28 +290,29 @@ def fetch_em_global() -> tuple[list[dict], dict]:
     返回: (事件列表, 数据源状态)
     """
     events = []
-    source_status = {"name": "stock_info_global_em", "status": "failed", "raw_count": 0, "error": ""}
+    source_status = {"name": "stock_news_global_em", "status": "failed", "raw_count": 0, "error": ""}
     try:
-        df = ak.stock_info_global_em()
+        # akshare 1.20.41+：stock_info_global_em → stock_news_global_em
+        # 新列：标题 / 摘要 / 发布时间 / 链接
+        df = ak.stock_news_global_em()
         source_status["status"] = "success"
         if df.empty:
             source_status["raw_count"] = 0
             return events, source_status
         for _, row in df.iterrows():
             title = str(row.get("标题", "")).strip() if "标题" in df.columns else ""
-            content = str(row.get("内容", "")).strip() if "内容" in df.columns else ""
-            pub_date = str(row.get("发布日期", "")).strip() if "发布日期" in df.columns else ""
+            content = str(row.get("摘要", "")).strip() if "摘要" in df.columns else ""
             pub_time = str(row.get("发布时间", "")).strip() if "发布时间" in df.columns else ""
+            url = str(row.get("链接", "")).strip() if "链接" in df.columns else ""
 
             if not title and not content:
                 continue
 
             event_time = ""
-            if pub_date:
+            if pub_time:
                 for fmt in ["%Y%m%d %H:%M:%S", "%Y-%m-%d %H:%M:%S", "%Y-%m-%d %H:%M", "%Y%m%d"]:
                     try:
-                        dt_str = f"{pub_date} {pub_time}".strip()
-                        dt = datetime.strptime(dt_str[:19], fmt)
+                        dt = datetime.strptime(pub_time[:19], fmt)
                         event_time = dt.strftime("%Y-%m-%d %H:%M")
                         break
                     except ValueError:
@@ -321,7 +323,7 @@ def fetch_em_global() -> tuple[list[dict], dict]:
                 "raw_content": content,
                 "pub_time_str": event_time,
                 "source_raw": "东方财富网",
-                "url": "",
+                "url": url if url.startswith(("http://", "https://")) else "",
                 "source_type": "em_global",
             })
         print(f"  [东方财富-全球] {len(df)} 条", file=sys.stderr)
@@ -332,16 +334,17 @@ def fetch_em_global() -> tuple[list[dict], dict]:
     return events, source_status
 
 
-def fetch_economic_calendar() -> tuple[list[dict], dict]:
+def fetch_economic_calendar(target_date: str) -> tuple[list[dict], dict]:
     """
-    数据源4: 百度财经日历 (news_economic_baidu)
+    数据源4: 百度财经日历 (macro_calendar_baidu)
     特点: 宏观经济数据发布日历，含公布值/预期/前值
     返回: (事件列表, 数据源状态)
     """
     events = []
-    source_status = {"name": "news_economic_baidu", "status": "failed", "raw_count": 0, "error": ""}
+    source_status = {"name": "macro_calendar_baidu", "status": "failed", "raw_count": 0, "error": ""}
     try:
-        df = ak.news_economic_baidu()
+        # akshare 1.20.41+：news_economic_baidu → macro_calendar_baidu(date="YYYYMMDD")
+        df = ak.macro_calendar_baidu(date=target_date)
         source_status["status"] = "success"
         if df.empty:
             source_status["raw_count"] = 0
@@ -410,7 +413,7 @@ def fetch_economic_calendar() -> tuple[list[dict], dict]:
 # 主流程
 # ============================================================
 
-def fetch_daily_events(target_date: Optional[str] = None) -> list[dict]:
+def fetch_daily_events(target_date: Optional[str] = None) -> tuple[list[dict], dict]:
     """
     抓取指定日期的财经事件
 
@@ -450,9 +453,9 @@ def fetch_daily_events(target_date: Optional[str] = None) -> list[dict]:
 
     for name, fetcher in [
         ("stock_news_em", fetch_stock_news_em),
-        ("stock_info_global_cls", fetch_cls_global),
-        ("stock_info_global_em", fetch_em_global),
-        ("news_economic_baidu", fetch_economic_calendar),
+        ("stock_news_global_cls", fetch_cls_global),
+        ("stock_news_global_em", fetch_em_global),
+        ("macro_calendar_baidu", lambda: fetch_economic_calendar(target_date)),
     ]:
         try:
             items, status = fetcher()
@@ -462,7 +465,7 @@ def fetch_daily_events(target_date: Optional[str] = None) -> list[dict]:
             source_status[name] = {"success": False, "error": str(e), "raw_count": 0}
             print(f"  [{name}] 采集异常: {e}", file=sys.stderr)
 
-    success_count = sum(1 for s in source_status.values() if s.get("success"))
+    success_count = sum(1 for s in source_status.values() if s.get("status") == "success")
     print(f"  合计: {len(all_raw)} 条原始数据，{success_count}/{len(source_status)} 个数据源成功", file=sys.stderr)
 
     # 2. 时间窗口过滤
@@ -581,7 +584,7 @@ def fetch_daily_events(target_date: Optional[str] = None) -> list[dict]:
         sorted_events.extend(group_list)
 
     print(f"[INFO] 最终: {len(sorted_events)} 条事件", file=sys.stderr)
-    return sorted_events
+    return sorted_events, source_status
 
 
 def save_events(
@@ -643,15 +646,25 @@ def main():
         sys.exit(1)
 
     # 抓取事件
-    events = fetch_daily_events(target_date)
+    events, source_status = fetch_daily_events(target_date)
 
-    # 保存
-    output_file = save_events(events, target_date)
+    success_count = sum(1 for s in source_status.values() if s.get("status") == "success")
+    if success_count == 0:
+        data_status = "failed"
+    elif events:
+        data_status = "verified"
+    else:
+        data_status = "partial"
+
+    # 保存（沿用真实数据源状态，不再把 0/4 源成功写成 verified）
+    output_file = save_events(events, target_date, source_status, data_status)
 
     # 输出结果摘要
     result = {
         "date": target_date,
         "count": len(events),
+        "data_status": data_status,
+        "success_sources": success_count,
         "file": output_file,
         "events": events,
     }

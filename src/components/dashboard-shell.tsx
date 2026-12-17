@@ -1,10 +1,13 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import type { DailyEvent, ReportData } from '@/lib/types';
 import type { DateLabel } from '@/lib/date';
+import type { ReportDateEntry, ScheduledEvent } from '@/lib/data/report-store';
+import type { HistoryAggregate } from '@/lib/history';
+import type { HealthItem } from '@/lib/health';
 import { dashboardConfig } from '@/config/dashboard.config';
-import { useExportReport } from '@/hooks/use-export-report';
+import { useExportReport, type ExportSize } from '@/hooks/use-export-report';
 import { toast } from 'sonner';
 import { cn } from '@/lib/utils';
 import { TopBar, type DashboardView } from './top-bar';
@@ -14,17 +17,29 @@ import { TodayEventsPage } from './today-events-page';
 import { ReportViewer } from './report/report-viewer';
 import AIAvatars from './report/ai-avatars';
 import { Toolbox } from './toolbox';
+import { GlobalSearch } from './global-search';
+import { DateKeyboardNav } from './date-keyboard-nav';
 
 interface DashboardShellProps {
   dateLabel: DateLabel;
+  /** 北京时间的今天，YYYY-MM-DD */
+  today: string;
+  /** 当前展示的是否就是今天 */
+  isToday: boolean;
+  /** 可选的日报日期（降序） */
+  availableDates: ReportDateEntry[];
   report: ReportData | null;
   reportIssues: string[];
   /** data/reports/YYYY-MM-DD.json */
   reportFile: string;
   events: DailyEvent[];
-  eventsFile: string;
-  eventIssues: string[];
   isWeekend: boolean;
+  /** 跨日期聚合：多日走势 / 板块连续性 / 搜索索引 */
+  history: HistoryAggregate;
+  /** 当日字段完整性检查结果 */
+  health: HealthItem[];
+  /** 未来日程（data/schedule/*.json，带 date） */
+  schedule: ScheduledEvent[];
 }
 
 const REPORT_SNIPPET = `{
@@ -75,42 +90,96 @@ const REPORT_SNIPPET = `{
 
 export function DashboardShell({
   dateLabel,
+  today,
+  isToday,
+  availableDates,
   report,
   reportIssues,
   reportFile,
   events,
-  eventsFile,
-  eventIssues,
   isWeekend,
+  history,
+  health,
+  schedule,
 }: DashboardShellProps) {
   // 首屏固定落在「今日日报」：没有数据时它就是引导页，比空的事件列表更有用
   const [view, setView] = useState<DashboardView>('report');
-  const [tocCollapsed, setTocCollapsed] = useState(() => {
-    if (typeof window === 'undefined') return false;
-    return window.innerWidth < 1280;
-  });
+  // 服务端拿不到视口宽度，首帧一律按展开渲染；真实宽度交给 effect 同步。
+  // 不能在 useState 初始化函数里读 window，否则服务端输出 false、客户端首帧输出 true，
+  // 触发 hydration mismatch（AGENTS.md「Hydration 防范」第 1 条）。
+  const [tocCollapsed, setTocCollapsed] = useState(false);
+  const [pendingJumpToMine, setPendingJumpToMine] = useState(false);
+  const jumpTimersRef = useRef<Array<ReturnType<typeof setTimeout>> | null>(null);
 
   useEffect(() => {
-    const handleResize = () => {
+    const syncFromViewport = () => {
       const shouldCollapse = window.innerWidth < 1280;
       setTocCollapsed((prev) => (prev !== shouldCollapse ? shouldCollapse : prev));
     };
-    window.addEventListener('resize', handleResize);
-    return () => window.removeEventListener('resize', handleResize);
+    syncFromViewport();
+    window.addEventListener('resize', syncFromViewport);
+    return () => window.removeEventListener('resize', syncFromViewport);
   }, []);
+
+  /**
+   * 滚到自选区。
+   * 从事件视图切回日报时，日报区块刚挂载，上方图表等布局要过一会儿才稳定，
+   * 只滚一次会停在半路；随后一段时间内补查几次，不在视口里就再定位一次。
+   */
+  const jumpToMineElement = useCallback((el: HTMLElement) => {
+    el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    if (jumpTimersRef.current) jumpTimersRef.current.forEach(clearTimeout);
+    jumpTimersRef.current = [400, 900, 1400, 1800, 2300].map((ms) =>
+      setTimeout(() => {
+        const rect = el.getBoundingClientRect();
+        if (rect.top < 0 || rect.top > window.innerHeight) {
+          el.scrollIntoView({ behavior: 'auto', block: 'start' });
+        }
+      }, ms),
+    );
+  }, []);
+
+  // 顶栏「我的」快捷入口：当前若在事件视图，先切回日报，等区块渲染出来再滚动
+  useEffect(() => {
+    if (!pendingJumpToMine || view !== 'report' || !report) return;
+    const el = document.getElementById('sec-watchlist');
+    if (!el) return;
+    setPendingJumpToMine(false);
+    jumpToMineElement(el);
+  }, [pendingJumpToMine, view, report, jumpToMineElement]);
+
+  // 卸载时清掉补查定时器
+  useEffect(
+    () => () => {
+      jumpTimersRef.current?.forEach(clearTimeout);
+    },
+    [],
+  );
+
+  const handleJumpToMine = useCallback(() => {
+    const el = document.getElementById('sec-watchlist');
+    if (el) {
+      jumpToMineElement(el);
+      return;
+    }
+    if (report) {
+      setView('report');
+      setPendingJumpToMine(true);
+    }
+  }, [report, jumpToMineElement]);
 
   const { ref: exportRef, isExporting, exportReport } = useExportReport({
     filename: `${dashboardConfig.site.exportPrefix}_${dateLabel.iso}`,
   });
 
   const handleExport = useCallback(
-    async (format: 'png' | 'jpg' | 'pdf') => {
+    async (format: 'png' | 'jpg' | 'pdf', size: ExportSize = 'desktop') => {
       if (view === 'events' || !report) {
         toast.error('当前页面没有可导出的内容');
         return;
       }
       try {
-        await exportReport(format);
+        await exportReport(format, size);
         toast.success(format === 'pdf' ? 'PDF 已开始下载' : '图片已开始下载');
       } catch (err) {
         toast.error(err instanceof Error ? err.message : '导出失败，请重试');
@@ -121,16 +190,32 @@ export function DashboardShell({
 
   const isExportable = view === 'report' && report !== null;
   const showToc = view === 'report' && report !== null;
+  // 示例数据必须显式警示：只标在顶栏不够，用户可能直接滚到正文看数字
+  const isSample =
+    report !== null &&
+    availableDates.find((entry) => entry.date === report.date)?.isSample === true;
 
   return (
     <div className="min-h-screen bg-page">
+      <DateKeyboardNav
+        dates={availableDates}
+        currentDate={dateLabel.iso}
+        today={today}
+      />
+
       <TopBar
         dateLabel={dateLabel}
+        today={today}
+        isToday={isToday}
+        availableDates={availableDates}
         hasReport={report !== null}
         view={view}
         onViewChange={setView}
         onExport={handleExport}
         isExporting={isExporting}
+        tocExpanded={showToc && !tocCollapsed}
+        searchSlot={<GlobalSearch index={history.searchIndex} today={today} />}
+        onJumpToMine={report ? handleJumpToMine : undefined}
       />
 
       <div className="mx-auto flex max-w-[1400px] gap-8 px-6 py-8">
@@ -141,16 +226,24 @@ export function DashboardShell({
             <TodayEventsPage
               dateLabel={dateLabel}
               events={events}
-              file={eventsFile}
-              issues={eventIssues}
+              today={today}
+              schedule={schedule}
             />
           ) : view === 'report' && !report ? (
             <EmptyState
-              title={isWeekend ? '今日休市，没有日报' : '今日日报尚未就绪'}
+              title={
+                isToday
+                  ? isWeekend
+                    ? '今日休市，没有日报'
+                    : '今日日报尚未就绪'
+                  : `${dateLabel.long} 没有日报`
+              }
               description={
-                isWeekend
-                  ? '看板只呈现当天数据，周末与节假日没有日报属正常现象。下一个交易日放入当日 JSON 即可自动展示。'
-                  : '这个看板不内置任何行情内容。把当天抓取到的数据按下方结构写入约定文件，刷新本页即可看到完整日报。'
+                isToday
+                  ? isWeekend
+                    ? '看板只呈现当天数据，周末与节假日没有日报属正常现象。下一个交易日放入当日 JSON 即可自动展示。'
+                    : '这个看板不内置任何行情内容。把当天抓取到的数据按下方结构写入约定文件，刷新本页即可看到完整日报。'
+                  : '这个日期没有可用的日报文件。可能是当天休市，也可能是数据尚未采集 —— 可以在顶部日期下拉里换一天看看。'
               }
               file={reportFile}
               issues={reportIssues}
@@ -176,11 +269,25 @@ export function DashboardShell({
                 </div>
               </div>
 
+              {isSample && (
+                <div
+                  role="alert"
+                  className="mb-6 rounded-lg border border-warning/40 bg-warning/10 px-4 py-3 text-[12px] leading-relaxed text-foreground"
+                >
+                  <span className="font-semibold">示例数据，非真实行情。</span>{' '}
+                  这份日报里的股票名、涨跌与资金数字都是模板自带的占位内容，仅用于演示页面结构，
+                  不能作为任何交易依据。
+                </div>
+              )}
+
               {report && (
                 <ReportViewer
                   key={report.date}
                   data={report}
                   events={events}
+                  history={history}
+                  health={health}
+                  reportFile={reportFile}
                 />
               )}
             </div>

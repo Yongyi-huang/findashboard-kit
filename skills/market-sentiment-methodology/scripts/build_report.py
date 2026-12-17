@@ -374,13 +374,41 @@ def build_charts(snap: dict, report: dict) -> dict[str, Any]:
     up_list = [round(num(v) or 0) for v in up_hist] if isinstance(up_hist, list) else []
     down_list = [round(num(v) or 0) for v in down_hist] if isinstance(down_hist, list) else []
 
-    return {
+    # 主力资金流向对比：优先用 fetch_snapshot 带回的多日序列，
+    # 序列缺失时至少落一个当日真实值；两者都没有才给空数组（页面显示空态）。
+    funds_raw = snap.get("funds") or {}
+    funds_hist = funds_raw.get("history")
+    funds_dates: list[str] = []
+    funds_values: list[float] = []
+    if isinstance(funds_hist, list):
+        for item in funds_hist:
+            if not isinstance(item, dict):
+                continue
+            d = item.get("date")
+            v = num(item.get("value"))
+            if d is None or v is None:
+                continue
+            funds_dates.append(str(d))
+            funds_values.append(round(v, 2))
+    if not funds_dates:
+        single = num(funds_raw.get("mainNetInflow"))
+        if single is not None:
+            funds_dates = [str(dig(snap, "meta", "date") or "")]
+            funds_values = [round(single, 2)]
+
+    # 盘中异动板块 + 行业资金流横截面：来自 fetch_intraday_sectors.py 累积的真实分时采样。
+    # 两者同源于 data/intraday/<date>.json，由 fetch_snapshot.load_intraday_samples() 注入。
+    intraday_sectors = snap.get("intradaySectors")
+    sector_funds = (intraday_sectors.get("sectorFunds")
+                    if isinstance(intraday_sectors, dict) else None)
+
+    charts = {
         "thermoHistory": {"dates": date_list, "temps": temp_list},
         "kline": {"dates": [], "data": []},
         "volumePrice": {"dates": [], "prices": [], "volumes": []},
         "intraday": {"times": [], "prices": [], "prevClose": 0},
         "sectors": {"names": sector_names, "changes": sector_changes},
-        "funds": {"dates": [], "values": []},
+        "funds": {"dates": funds_dates, "values": funds_values},
         "limits": {
             "dates": date_list,
             "up": up_list,
@@ -389,6 +417,15 @@ def build_charts(snap: dict, report: dict) -> dict[str, Any]:
         },
         "match": {"names": match_names, "values": match_values},
     }
+    if isinstance(intraday_sectors, dict) and intraday_sectors.get("sectors"):
+        # 只保留契约字段，不把派生用的 sectorFunds 混进 intradaySectors。
+        charts["intradaySectors"] = {
+            "times": intraday_sectors.get("times") or [],
+            "sectors": intraday_sectors["sectors"],
+        }
+    if isinstance(sector_funds, dict) and (sector_funds.get("inflow") or sector_funds.get("outflow")):
+        charts["sectorFunds"] = sector_funds
+    return charts
 
 
 def build_scores(report: dict) -> dict[str, Any]:

@@ -135,7 +135,7 @@ export default function AINotePage() {
           </div>
         ) : error ? (
           <div className="rounded-xl border border-border bg-surface p-6">
-            <p className="mb-2 text-[14px] font-semibold text-foreground">
+            <p className="mb-2 text-[13px] font-semibold text-foreground">
               {missingData ? '今日还没有可用的日报数据' : error}
             </p>
             {missingData ? (

@@ -8,14 +8,41 @@ export interface TocItem {
   group?: string;
 }
 
+/**
+ * 目录项必须与页面 DOM 顺序一致（report-viewer.tsx + dashboard-shell.tsx）：
+ *   1.  sec-temperature    日期头 + 市场情绪温度计
+ *   2.  sec-metrics        核心指标（metrics 完整字段）
+ *   3.  sec-catalysts      财联社电报 · 海外/国内市场当日讯息
+ *   4.  sec-ladder         短线情绪 · 连板高标梯队
+ *   5.  sec-streaks        板块连续性 · 主线追踪
+ *   6.  sec-signals        盘中异动板块 / 板块涨跌排行 / 行业主力资金 / 七指数对比
+ *   7.  sec-index-trend    上证 K 线 / 分时 / 指数涨跌幅对比
+ *   8.  sec-intraday       60日线乖离率 / 后续关注催化
+ *   9.  sec-institutional  行业关注度 / 月度金股 / 机构评级
+ *   10. sec-global-events  美股港股 + 财联社热点
+ *   11. sec-risk-warnings  避雷与提醒
+ *   12. sec-watchlist      自选股 / 关注板块
+ *   13. sec-notes          我的复盘笔记
+ *   14. sec-health         数据健康度
+ *   15. sec-ai-avatars     AI 投顾助手
+ * 顺序错了滚动高亮会跟着错位，新增页内区块时同步这里。
+ */
 const tocItems: TocItem[] = [
   { id: 'sec-temperature', label: '市场情绪温度', group: '情绪' },
-  { id: 'sec-catalysts', label: '催化因素', group: '情绪' },
+  { id: 'sec-metrics', label: '核心指标', group: '情绪' },
+  { id: 'sec-catalysts', label: '当日讯息', group: '情绪' },
   { id: 'sec-ladder', label: '连板梯队', group: '情绪' },
-  { id: 'sec-intraday', label: '板块解析', group: '数据' },
-  { id: 'sec-signals', label: '交易信号', group: '策略' },
+  { id: 'sec-streaks', label: '板块连续性', group: '情绪' },
+  { id: 'sec-signals', label: '板块与资金', group: '数据' },
+  { id: 'sec-index-trend', label: '指数走势', group: '数据' },
+  { id: 'sec-intraday', label: '乖离率与催化', group: '数据' },
   { id: 'sec-institutional', label: '机构观点', group: '观点' },
+  { id: 'sec-global-events', label: '全球热点', group: '观点' },
   { id: 'sec-risk-warnings', label: '避雷提醒', group: '观点' },
+  { id: 'sec-watchlist', label: '自选与关注', group: '我的' },
+  { id: 'sec-notes', label: '复盘笔记', group: '我的' },
+  { id: 'sec-health', label: '数据健康度', group: '我的' },
+  { id: 'sec-ai-avatars', label: 'AI 投顾', group: '助手' },
 ];
 
 function TocItemButton({ item, activeId, onClick }: { item: TocItem; activeId: string; onClick: (id: string) => void }) {
@@ -71,6 +98,9 @@ export function TocSidebar({
   onCollapsedChange?: (collapsed: boolean) => void;
 }) {
   const [activeId, setActiveId] = useState('');
+  // 首帧（服务端 + 客户端首次渲染）一律为空，避免 hydration mismatch；
+  // 真实存在哪些区块由下方 effect 探测后填充。
+  const [presentIds, setPresentIds] = useState<string[]>([]);
   const [internalCollapsed, setInternalCollapsed] = useState(false);
   const isControlled = controlledCollapsed !== undefined;
   const collapsed = isControlled ? controlledCollapsed : internalCollapsed;
@@ -91,7 +121,34 @@ export function TocSidebar({
     setCollapsed(value);
   };
 
+  /** 探测页面上实际存在的区块 id（条件渲染的区块不存在就不该出现在目录里） */
   useEffect(() => {
+    const probe = () => {
+      const next = tocItems.map((t) => t.id).filter((id) => document.getElementById(id) !== null);
+      setPresentIds((prev) =>
+        prev.length === next.length && prev.every((id, i) => id === next[i]) ? prev : next,
+      );
+    };
+
+    probe();
+
+    // 切换日期 / 视图会换掉整块 DOM，用 MutationObserver 重新探测
+    let raf = 0;
+    const observer = new MutationObserver(() => {
+      cancelAnimationFrame(raf);
+      raf = requestAnimationFrame(probe);
+    });
+    observer.observe(document.body, { childList: true, subtree: true });
+
+    return () => {
+      cancelAnimationFrame(raf);
+      observer.disconnect();
+    };
+  }, []);
+
+  useEffect(() => {
+    if (presentIds.length === 0) return;
+
     const observer = new IntersectionObserver(
       (entries) => {
         // Skip updates if we're in the middle of a programmatic scroll
@@ -111,13 +168,13 @@ export function TocSidebar({
       { rootMargin: '-80px 0px -60% 0px', threshold: 0 }
     );
 
-    tocItems.forEach((item) => {
-      const el = document.getElementById(item.id);
+    presentIds.forEach((id) => {
+      const el = document.getElementById(id);
       if (el) observer.observe(el);
     });
 
     return () => observer.disconnect();
-  }, []);
+  }, [presentIds]);
 
   const handleClick = useCallback((id: string) => {
     const el = document.getElementById(id);
@@ -160,7 +217,9 @@ export function TocSidebar({
     };
   }, []);
 
-  const groups = Array.from(new Set(tocItems.map((i) => i.group).filter(Boolean))) as string[];
+  // 只渲染页面上真实存在的区块，分组顺序沿用 tocItems 的声明顺序
+  const visibleItems = tocItems.filter((i) => presentIds.includes(i.id));
+  const groups = Array.from(new Set(visibleItems.map((i) => i.group).filter(Boolean))) as string[];
 
   return (
     <>
@@ -184,7 +243,7 @@ export function TocSidebar({
             <span className="text-[11px] text-muted-foreground uppercase tracking-[2px] font-medium">目录</span>
             <button
               onClick={() => handleCollapse(true)}
-              className="w-7 h-7 flex items-center justify-center rounded-md text-muted-foreground hover:text-warning hover:bg-accent transition-colors"
+              className="w-7 h-7 flex items-center justify-center rounded-md text-muted-foreground hover:text-foreground hover:bg-accent transition-colors"
               title="收起目录"
             >
               <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
@@ -196,11 +255,11 @@ export function TocSidebar({
           {/* TOC Items */}
           {groups.map((group) => (
             <div key={group} className="mb-2">
-              <div className="text-[9px] text-muted-foreground uppercase tracking-[1.5px] px-2 py-1 font-medium">
+              <div className="text-[11px] text-muted-foreground uppercase tracking-[1.5px] px-2 py-1 font-medium">
                 {group}
               </div>
               <div className="space-y-0.5">
-                {tocItems
+                {visibleItems
                   .filter((i) => i.group === group)
                   .map((item) => (
                     <TocItemButton key={item.id} item={item} activeId={activeId} onClick={handleClick} />
@@ -219,7 +278,7 @@ export function TocSidebar({
       >
         <button
           onClick={() => handleCollapse(false)}
-          className="w-8 h-8 flex items-center justify-center rounded-r-lg bg-card border border-l-0 border-border text-muted-foreground hover:text-warning hover:bg-accent transition-colors"
+          className="w-8 h-8 flex items-center justify-center rounded-r-lg bg-card border border-l-0 border-border text-muted-foreground hover:text-foreground hover:bg-accent transition-colors"
           title="展开目录"
         >
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">

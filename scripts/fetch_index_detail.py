@@ -148,8 +148,11 @@ def fetch_by_sina_realtime(index_name, expected_change=None):
 
 def fetch_history_by_akshare(index_name, days=10):
     """用AKShare获取历史K线，返回近days日数据
-    优先用新浪接口(stock_zh_index_daily)，备用东方财富(stock_zh_index_daily_em)
-    新浪接口字段: date, open, high, low, close, volume（无成交额、无涨跌幅，需自行计算）
+    优先用东方财富接口(index_zh_daily_em)，备用腾讯(index_zh_daily_tx)。
+    两者字段都是英文 date/open/close/high/low/volume/amount。
+
+    注意：akshare 1.20.44+ 把 stock_zh_index_daily / stock_zh_index_daily_em
+    都改名/删除了，正确名是 index_zh_daily_em（东财）和 index_zh_daily_tx（腾讯）。
     """
     try:
         import akshare as ak
@@ -163,68 +166,63 @@ def fetch_history_by_akshare(index_name, days=10):
     code = code_info["ak"]  # 如 "sh000001"
     code_num = code[2:] if len(code) > 2 else code
 
-    # ========== 方案1：新浪历史K线（稳定，优先用） ==========
-    try:
-        df = ak.stock_zh_index_daily(symbol=code)
-        if df is not None and not df.empty:
-            df = df.tail(days + 1)  # 多取1天用于计算首日涨跌幅
-            history = []
-            prev_close = None
-            for _, r in df.iterrows():
-                close_price = float(r.get("close", 0))
-                open_price = float(r.get("open", 0))
-                high_price = float(r.get("high", 0))
-                low_price = float(r.get("low", 0))
-                vol = float(r.get("volume", 0))
-                date_str = str(r.get("date", ""))[:10]
-                # 涨跌幅 = (收盘价 - 昨收) / 昨收 * 100
-                change_pct = 0.0
-                if prev_close and prev_close > 0:
-                    change_pct = round((close_price - prev_close) / prev_close * 100, 2)
-                history.append({
-                    "date": date_str,
-                    "open": open_price,
-                    "close": close_price,
-                    "high": high_price,
-                    "low": low_price,
-                    "volume": vol,
-                    "amount": 0.0,  # 新浪接口无成交额
-                    "change_pct": change_pct,
-                })
-                prev_close = close_price
+    def build_history(df, source_label):
+        """把东财/腾讯的英文列 DataFrame 转成统一 history 列表。"""
+        if df is None or df.empty:
+            return None
+        df = df.tail(days + 1)  # 多取1天用于计算首日涨跌幅
+        history = []
+        prev_close = None
+        for _, r in df.iterrows():
+            close_price = float(r.get("close", 0) or 0)
+            open_price = float(r.get("open", 0) or 0)
+            high_price = float(r.get("high", 0) or 0)
+            low_price = float(r.get("low", 0) or 0)
+            vol = float(r.get("volume", 0) or 0)
+            amt = float(r.get("amount", 0) or 0)
+            date_str = str(r.get("date", ""))[:10]
+            # 涨跌幅 = (收盘价 - 昨收) / 昨收 * 100
+            change_pct = 0.0
+            if prev_close and prev_close > 0:
+                change_pct = round((close_price - prev_close) / prev_close * 100, 2)
+            history.append({
+                "date": date_str,
+                "open": open_price,
+                "close": close_price,
+                "high": high_price,
+                "low": low_price,
+                "volume": vol,
+                "amount": amt,
+                "change_pct": change_pct,
+            })
+            prev_close = close_price
 
-            if len(history) > days:
-                history = history[-days:]  # 只保留最后 days 条
-            if history:
-                return history, f"AKShare-新浪历史K线成功({len(history)}条)"
-    except Exception as e:
-        # 新浪失败，继续试东方财富
+        if len(history) > days:
+            history = history[-days:]  # 只保留最后 days 条
+        return history, f"{source_label}({len(history)}条)" if history else None
+
+    # ========== 方案1：东方财富历史K线（优先） ==========
+    try:
+        df = ak.index_zh_daily_em(symbol=code_num)
+        if df is not None and not df.empty:
+            result = build_history(df, "AKShare-东方财富历史K线")
+            if result and result[0]:
+                return result
+    except Exception:
+        # 东财失败，继续试腾讯
         pass
 
-    # ========== 方案2：东方财富历史K线 ==========
+    # ========== 方案2：腾讯历史K线（备用，稳定） ==========
     try:
-        df = ak.stock_zh_index_daily_em(symbol=code_num)
+        df = ak.index_zh_daily_tx(symbol=code)
         if df is not None and not df.empty:
-            df = df.tail(days)
-            history = []
-            for _, r in df.iterrows():
-                date_str = str(r.get("日期", r.get("date", "")))[:10]
-                history.append({
-                    "date": date_str,
-                    "open": float(r.get("开盘", r.get("open", 0))),
-                    "close": float(r.get("收盘", r.get("close", 0))),
-                    "high": float(r.get("最高", r.get("high", 0))),
-                    "low": float(r.get("最低", r.get("low", 0))),
-                    "volume": float(r.get("成交量", r.get("volume", 0))),
-                    "amount": float(r.get("成交额", r.get("amount", 0))),
-                    "change_pct": float(r.get("涨跌幅", r.get("change_pct", r.get("振幅", 0)))),
-                })
-            if history:
-                return history, f"AKShare-东方财富历史K线成功({len(history)}条)"
-    except Exception as e:
-        return None, f"AKShare历史K线均失败: {str(e)[:80]}"
+            result = build_history(df, "AKShare-腾讯历史K线")
+            if result and result[0]:
+                return result
+    except Exception:
+        pass
 
-    return None, "AKShare历史数据为空"
+    return None, "东财/腾讯历史K线均失败"
 
 def fetch_history_by_efinance(index_name, days=10):
     """efinance 历史K线"""

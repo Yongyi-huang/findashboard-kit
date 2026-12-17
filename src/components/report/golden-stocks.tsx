@@ -59,7 +59,7 @@ export function GoldenStocksSection({ marketData }: GoldenStocksSectionProps) {
       <Card className="bg-surface border-border">
         <CardHeader className="pb-3">
           <CardTitle className="text-sm font-medium text-text-secondary flex items-center gap-2">
-            <span className="w-1 h-4 bg-danger rounded-full"></span>
+            <span className="w-1 h-4 bg-primary rounded-full"></span>
             涨幅最多
           </CardTitle>
         </CardHeader>

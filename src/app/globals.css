@@ -41,6 +41,22 @@
   --color-popover: var(--popover);
   --color-card-foreground: var(--card-foreground);
   --color-card: var(--card);
+
+  /* 语义文字层级 —— 之前漏声明，导致 text-text-* 等 180 处类名不生成 CSS */
+  --color-text-primary: var(--text-primary);
+  --color-text-secondary: var(--text-secondary);
+  --color-text-muted: var(--text-muted);
+  --color-text-caption: var(--text-caption);
+  --color-text-label: var(--text-label);
+
+  /* tertiary / weak 是历史遗留别名，复用既有色阶，不新增色值 */
+  --color-text-tertiary: var(--text-caption);
+  --color-text-weak: var(--text-label);
+
+  /* 涨跌语义（A股红涨绿跌） */
+  --color-up: var(--up);
+  --color-down: var(--down);
+  --color-accent-blue: var(--primary);
   --radius-sm: calc(var(--radius) - 4px);
   --radius-md: calc(var(--radius) - 2px);
   --radius-lg: var(--radius);
@@ -62,35 +78,40 @@
 }
 
 /* ============================================
-   Root Variables - Apple Design System
-   浅色模式默认 - 三层背景结构
+   Root Variables - 浅色模式（默认）
+   原先 :root 与 .light 两套同特异性变量互相覆盖，
+   现已合并为这一套；.light 不再承载任何变量。
    ============================================ */
 :root {
   /* 四层背景结构 - 每层肉眼可区分 */
-  --background: #F4F7FC;           /* 第一层：Page Background - 高级冷灰蓝 */
-  --page: #F4F7FC;                 /* 页面背景 */
-  --surface: #F8FAFC;              /* 第二层：Section Container - 浅灰蓝 */
-  --surface-secondary: #FFF;    /* 第三层：Card - 纯白 */
-  --card-content: #FFF;         /* 第四层：Card Content - 纯白 */
+  --background: #F5F7FA;           /* 第一层：Page Background */
+  --page: #F5F7FA;                 /* 页面背景 */
+  --surface: #FAFBFC;              /* 第二层：Section Container */
+  --surface-secondary: #FFF;       /* 第三层：Card - 纯白 */
+  --card-content: #FFF;            /* 第四层：Card Content - 纯白 */
 
-  /* 文字层级 - 提高对比度 */
-  --text-primary: #1E293B;         /* 一级标题 - 深石板灰 */
-  --text-secondary: #334155;       /* 二级标题 - 石板灰 */
-  --text-muted: #475569;           /* 正文 - 中石板灰 */
-  --text-caption: #64748B;         /* 辅助文字 - 浅石板灰 */
-  --text-label: #94A3B8;           /* 标签 - 更浅石板灰 */
+  /* 文字层级 —— 五级，text-text-* 类名由 @theme 的 --color-text-* 生成 */
+  --text-primary: #111827;         /* 一级标题 */
+  --text-secondary: #1F2937;       /* 二级标题 */
+  --text-muted: #374151;           /* 正文 */
+  --text-caption: #6B7280;         /* 辅助文字 */
+  --text-label: #9CA3AF;           /* 标签 */
 
   /* 边框 - 柔和 */
   --border: rgb(15 23 42 / 6%);
 
-  /* 品牌色 - 科技蓝 */
-  --primary: #2563EB;              /* 科技蓝 - 按钮、高亮、进度条 */
-  --primary-hover: #1D4ED8;        /* 深蓝 - 悬停态 */
+  /* 品牌色 —— 全站唯一强调色 */
+  --primary: #06c;
+  --primary-hover: #0052a3;
 
-  /* 语义色 - 金融专业色 */
-  --danger: #DC2626;               /* 柔和红 - 下跌 */
-  --success: #16A34A;              /* 专业绿 - 上涨 */
-  --warning: #F59E0B;              /* 琥珀色 - 警告 */
+  /* 语义色 */
+  --danger: #ff3b30;               /* 兼容 shadcn destructive */
+  --success: #34c759;
+  --warning: #ff9500;              /* 星级 / BIAS 预警 */
+
+  /* 涨跌语义（A股红涨绿跌）—— 图表与文字共用这一套 */
+  --up: #ff3b30;
+  --down: #34c759;
 
   /* 阴影 - 蓝灰轻阴影 */
   --shadow-card: 0 8px 24px rgb(15 23 42 / 5%);
@@ -142,22 +163,34 @@
   --surface-secondary: #2c2c2e;    /* 第三层：Card - 中灰 */
   --card-content: #3a3a3c;         /* 第四层：Card Content - 浅灰 */
 
-  /* 文字层级 */
+  /* 文字层级 —— 必须与 :root 一样给满五级。
+     之前只给三级，--text-caption / --text-label 在深色下悬空，
+     --muted-foreground 回落成 :root 的 #6B7280，对比度仅 3.9:1（低于 WCAG AA）。 */
   --text-primary: #f5f5f7;
   --text-secondary: #d1d1d6;
-  --text-muted: #8e8e93;
+  --text-muted: #a1a1a6;
+  --text-caption: #8e8e93;
+  --text-label: #6e6e73;
 
   /* 边框 */
   --border: #38383a;
 
-  /* 品牌色 - 科技蓝 */
-  --primary: #3B82F6;              /* 科技蓝 - 深色模式稍亮 */
-  --primary-hover: #60A5FA;        /* 亮蓝 - 悬停态 */
+  /* 品牌色 - 深色模式稍亮 */
+  --primary: #3B82F6;
+  --primary-hover: #60A5FA;
 
-  /* 语义色 - 金融专业色 */
-  --danger: #EF4444;               /* 柔和红 - 下跌 */
-  --success: #22C55E;              /* 专业绿 - 上涨 */
-  --warning: #F59E0B;              /* 琥珀色 - 警告 */
+  /* 语义色 */
+  --danger: #EF4444;
+  --success: #22C55E;
+  --warning: #F59E0B;
+
+  /* 涨跌语义（A股红涨绿跌） */
+  --up: #ff453a;
+  --down: #30d158;
+
+  /* 阴影 */
+  --shadow-card: 0 8px 24px rgb(0 0 0 / 40%);
+  --shadow-card-hover: 0 12px 32px rgb(0 0 0 / 55%);
 
   /* shadcn/ui 兼容变量 */
   --foreground: var(--text-primary);
@@ -478,363 +511,57 @@
 /* 重要性滑杆 */
 
 /* ============================================
-   Light Mode - Apple Design System
-   三层背景 + 高级卡片 + 字体层级
+   表单控件 / 滚动条 / 选中态
+   原先这些规则挂在 .light 下，且把 textarea 也强制成胶囊形
+   （多行输入框变胶囊是错的，AI 对话输入框就中招）。
+   现改为全局，颜色全走 token，深浅色自动适配。
    ============================================ */
-.light {
-  /* 三层背景结构 */
-  --background: #F5F7FA;
-  --surface: #FAFBFC;
-  --surface-secondary: #FFF;
-
-  /* 文字层级 - 提高对比度 */
-  --text-primary: #111827;
-  --text-secondary: #1F2937;
-  --text-muted: #374151;
-  --text-caption: #6B7280;
-  --text-label: #9CA3AF;
-
-  /* 边框 - 柔和 */
-  --border: rgb(15 23 42 / 6%);
-
-  /* 品牌色 */
-  --primary: #06c;
-  --primary-hover: #0052a3;
-
-  /* 语义色 */
-  --danger: #ff3b30;
-  --success: #34c759;
-  --warning: #ff9500;
-
-  /* 阴影 */
-  --shadow-card: 0 8px 24px rgb(15 23 42 / 5%);
-  --shadow-card-hover: 0 12px 32px rgb(15 23 42 / 8%);
+input,
+select {
+  background-color: var(--surface-secondary);
+  border-color: var(--border);
+  color: var(--text-primary);
+  border-radius: 9999px;
 }
 
-/* 主体背景：三层结构第一层 */
-.light body {
-  background-color: var(--background) !important;
-  color: var(--text-primary) !important;
+textarea {
+  background-color: var(--surface-secondary);
+  border-color: var(--border);
+  color: var(--text-primary);
+  border-radius: var(--radius);
 }
 
-/* 卡片容器：纯白 + 柔和阴影 + 圆角 */
-.light [class*="bg-[#0a0e17]"],
-.light [class*="bg-[#111827]"],
-.light [class*="bg-[#1e293b]"],
-.light [class*="bg-[#0f172a]"],
-.light [class*="bg-[#1a2332]"] {
-  background-color: var(--surface-secondary) !important;
-  box-shadow: var(--shadow-card) !important;
-  border-radius: 16px !important;
-  border: 1px solid var(--border) !important;
+input:focus,
+textarea:focus,
+select:focus {
+  border-color: var(--primary);
+  box-shadow: 0 0 0 3px rgb(0 102 204 / 12%);
 }
 
-/* 半透明深色背景 → 纯白卡片 */
-.light [class*="bg-[#1e293b]/50"],
-.light [class*="bg-[#111827]/50"],
-.light [class*="bg-[#0a0e17]/50"] {
-  background-color: var(--surface-secondary) !important;
-}
-
-/* Apple 文字层级映射 - 提高对比度 */
-
-/* 一级标题 */
-.light [class*="text-[#e2e8f0]"],
-.light [class*="text-[#c8d6e5]"] {
-  color: var(--text-primary) !important;
-  font-weight: 700 !important;
-}
-
-/* 二级标题 */
-.light [class*="text-[#94a3b8]"],
-.light [class*="text-[#cbd5e1]"] {
-  color: var(--text-secondary) !important;
-  font-weight: 600 !important;
-}
-
-/* 正文 */
-.light [class*="text-[#64748b]"],
-.light [class*="text-[#475569]"] {
-  color: var(--text-muted) !important;
-  font-weight: 400 !important;
-}
-
-/* 辅助文字 */
-.light [class*="text-[#9ca3af]"] {
-  color: var(--text-caption) !important;
-}
-
-/* Apple 边框 - 柔和 */
-.light [class*="border-[#1e293b]"],
-.light [class*="border-[#334155]"],
-.light [class*="border-[#0f172a]"] {
-  border-color: var(--border) !important;
-}
-
-.light [class*="border-[#1e293b]/50"] {
-  border-color: var(--border) !important;
-}
-
-/* 悬停态 - 轻微上浮 + 阴影增强 */
-.light [class*="hover:bg-[#1e293b]/50"]:hover,
-.light [class*="hover:bg-[#334155]"]:hover {
-  background-color: var(--surface) !important;
-  transform: translateY(-2px);
-  box-shadow: var(--shadow-card-hover) !important;
-  transition: all 200ms ease;
-}
-
-/* 精确类名覆盖 */
-.light .bg-\[\#0a0e17\],
-.light .bg-\[\#111827\],
-.light .bg-\[\#1e293b\] {
-  background-color: var(--surface-secondary) !important;
-  box-shadow: var(--shadow-card) !important;
-  border-radius: 16px !important;
-}
-
-.light .text-\[\#c8d6e5\],
-.light .text-\[\#e2e8f0\] {
-  color: var(--text-primary) !important;
-  font-weight: 700 !important;
-}
-
-.light .text-\[\#94a3b8\] {
-  color: var(--text-secondary) !important;
-  font-weight: 600 !important;
-}
-
-.light .border-\[\#1e293b\],
-.light .border-\[\#334155\] {
-  border-color: var(--border) !important;
-}
-
-/* ============================================
-   Light Mode Apple 增强
-   ============================================ */
-
-/* 输入框 - Apple pill 风格 */
-.light input,
-.light textarea,
-.light select {
-  background-color: var(--surface-secondary) !important;
-  border-color: var(--border) !important;
-  color: var(--text-primary) !important;
-  border-radius: 9999px !important;
-}
-
-.light input:focus,
-.light textarea:focus,
-.light select:focus {
-  border-color: var(--primary) !important;
-  box-shadow: 0 0 0 3px rgb(0 102 204 / 12%) !important;
-}
-
-/* 滚动条 - Apple 风格 */
-.light ::-webkit-scrollbar {
+/* 滚动条 */
+::-webkit-scrollbar {
   width: 8px;
   height: 8px;
 }
 
-.light ::-webkit-scrollbar-track {
+::-webkit-scrollbar-track {
   background: var(--surface);
   border-radius: 4px;
 }
 
-.light ::-webkit-scrollbar-thumb {
+::-webkit-scrollbar-thumb {
   background: var(--border);
   border-radius: 4px;
 }
 
-.light ::-webkit-scrollbar-thumb:hover {
+::-webkit-scrollbar-thumb:hover {
   background: var(--text-caption);
 }
 
-/* 选中态 - Apple Blue */
-.light ::selection {
+/* 选中态 */
+::selection {
   background-color: rgb(0 102 204 / 20%);
   color: var(--text-primary);
-}
-
-/* ============================================
-   Light Mode: 语义化颜色覆盖
-   ============================================ */
-
-/* 警告/风险提示区块 - 浅黄色背景 */
-.light [class*="bg-[#422006]"] {
-  background-color: rgb(255 149 10 / 8%) !important;
-  border-radius: 12px !important;
-  padding: 16px !important;
-  border: 1px solid rgb(255 149 10 / 20%) !important;
-}
-
-.light [class*="bg-[#1e3a5f]"] {
-  background-color: rgb(0 102 204 / 6%) !important;
-  border-radius: 12px !important;
-  padding: 16px !important;
-  border: 1px solid rgb(0 102 204 / 15%) !important;
-}
-
-/* 警告边框 */
-.light [class*="border-[#f59e0b]/20"],
-.light [class*="border-[#f59e0b]"] {
-  border-color: rgb(255 149 10 / 30%) !important;
-}
-
-.light [class*="border-[#3b82f6]/20"],
-.light [class*="border-[#3b82f6]"] {
-  border-color: rgb(0 102 204 / 25%) !important; /* Apple Action Blue */
-}
-
-.light [class*="border-[#1e3a5f]"] {
-  border-color: rgb(0 102 204 / 20%) !important;
-}
-
-/* 金色/黄色文字 - Apple 风格调整为暖橙色 */
-.light [class*="text-[#fbbf24]"],
-.light [class*="text-[#f59e0b]"] {
-  color: #ff9500 !important; /* Apple 橙色 */
-}
-
-/* 蓝色文字/链接 - Apple Action Blue */
-.light [class*="text-[#60a5fa]"],
-.light [class*="text-[#3b82f6]"] {
-  color: #06c !important; /* Apple Action Blue */
-}
-
-.light [class*="text-[#93c5fd]"] {
-  color: #0077ed !important;
-}
-
-/* 蓝色背景按钮/标签 */
-.light [class*="bg-[#1e3a5f]/30"]:hover {
-  background-color: rgb(0 102 204 / 10%) !important;
-}
-
-/* 表格中的深色背景单元格 */
-.light [class*="bg-[#1e293b]/50"] {
-  background-color: var(--surface) !important; /* Apple 次级灰 */
-}
-
-/* 涨/跌颜色（A股红涨绿跌 - Apple 适配） */
-.light [class*="text-[#ef4444]"] {
-  color: #ff3b30 !important; /* Apple 红色 */
-}
-
-.light [class*="text-[#22c55e]"] {
-  color: #34c759 !important; /* Apple 绿色 */
-}
-
-.light [class*="bg-[#ef4444]"] {
-  background-color: #ff3b30 !important;
-}
-
-.light [class*="bg-[#22c55e]"] {
-  background-color: #34c759 !important;
-}
-
-/* 灰色文字的层级处理 - Apple 灰 */
-.light [class*="text-[#475569]"] {
-  color: var(--text-caption) !important; /* Apple 灰色 */
-}
-
-/* 确保 sticky 列在浅色模式下有背景 */
-.light .sticky[class*="bg-[#111827]"] {
-  background-color: var(--surface-secondary) !important;
-}
-
-/* ============================================
-   Dark Mode: 语义化颜色覆盖
-   ============================================ */
-
-/* 深色模式下的强调色使用 Apple Sky Link Blue */
-.dark [class*="text-[#3b82f6]"],
-.dark [class*="text-[#60a5fa]"] {
-  color: #2997ff !important;
-}
-
-/* 深色模式下的涨跌色 */
-.dark [class*="text-[#ef4444]"] {
-  color: #ff453a !important; /* Apple 红色 */
-}
-
-.dark [class*="text-[#22c55e]"] {
-  color: #30d158 !important; /* Apple 绿色 */
-}
-
-.dark [class*="bg-[#ef4444]"] {
-  background-color: #ff453a !important;
-}
-
-.dark [class*="bg-[#22c55e]"] {
-  background-color: #30d158 !important;
-}
-
-/* 深色模式下的金色/黄色 */
-.dark [class*="text-[#fbbf24]"],
-.dark [class*="text-[#f59e0b]"] {
-  color: #ff9f0a !important; /* Apple 黄色 */
-}
-
-/* ============================================
-   Light Mode: 更多硬编码颜色覆盖
-   ============================================ */
-
-/* 其他深色背景 */
-.light [class*="bg-[#1a0a0a]"],
-.light [class*="bg-[#1a1505]"],
-.light [class*="bg-[#3b0d0d]"],
-.light [class*="bg-[#064e3b]"],
-.light [class*="bg-[#422006]"] {
-  background-color: rgb(0 0 0 / 4%) !important;
-}
-
-/* 其他深色边框 */
-.light [class*="border-[#7f1d1d]"],
-.light [class*="border-[#065f46]"],
-.light [class*="border-[#78350f]"] {
-  border-color: rgb(0 0 0 / 10%) !important;
-}
-
-/* 其他文字颜色 */
-.light [class*="text-[#f87171]"] {
-  color: #ff3b30 !important;
-}
-
-.light [class*="text-[#34d399]"] {
-  color: #34c759 !important;
-}
-
-.light [class*="text-[#cbd5e1]"] {
-  color: var(--text-primary) !important;
-}
-
-/* 其他背景色 */
-.light [class*="bg-[#f1f5f9]"] {
-  background-color: var(--surface) !important;
-}
-
-/* 半透明深色背景 */
-.light [class*="bg-[#1e293b]/50"],
-.light [class*="bg-[#111827]/50"],
-.light [class*="bg-[#0a0e17]/50"],
-.light [class*="bg-[#0f172a]/50"] {
-  background-color: var(--surface) !important;
-}
-
-/* 确保表格行背景 */
-.light [class*="bg-[#1e293b]/30"] {
-  background-color: var(--background) !important;
-}
-
-/* 悬停态 - 轻微上浮 + 阴影增强 */
-.light [class*="hover:bg-[#1e293b]/50"]:hover,
-.light [class*="hover:bg-[#334155]"]:hover,
-.light [class*="hover:bg-[#111827]"]:hover {
-  background-color: var(--surface) !important;
-  transform: translateY(-2px);
-  box-shadow: var(--shadow-card-hover) !important;
-  transition: all 200ms ease;
 }
 
 @layer base {
@@ -1092,3 +819,85 @@
   line-height: 1.3;
 }
 
+
+/* ============================================
+   打印样式（@media print）
+   - 隐藏顶栏/目录/工具箱/搜索等非正文 chrome
+   - 强制浅色（深色背景打印出来是整页黑）
+   - 卡片不跨页切断，图表不压缩
+   ============================================ */
+@media print {
+  /* 非正文元素一律不打印 */
+  [data-export-hide],
+  nav,
+  header,
+  aside,
+  button {
+    display: none !important;
+  }
+
+  /* 目录是 fixed 全高面板，打印时必须让位否则会盖住正文 */
+  .fixed {
+    position: static !important;
+  }
+
+  html,
+  body {
+    background: #fff !important;
+    color: #000 !important;
+    font-size: 11pt;
+  }
+
+  /* 深色模式下打印：把语义变量强制回浅色，否则整页是黑底 */
+  .dark {
+    --background: #fff;
+    --page: #fff;
+    --surface: #fff;
+    --surface-secondary: #f5f5f7;
+    --card: #fff;
+    --card-content: #fff;
+    --foreground: #000;
+    --text-primary: #000;
+    --text-secondary: #333;
+    --text-muted: #666;
+    --text-caption: #666;
+    --border: #ddd;
+
+    color-scheme: light;
+  }
+
+  /* 卡片不跨页切断 */
+  section,
+  article,
+  table,
+  figure {
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+
+  /* 章节标题不与正文分离 */
+  h1,
+  h2,
+  h3 {
+    break-after: avoid;
+    page-break-after: avoid;
+  }
+
+  /* 图表 canvas 按原始尺寸打印，不被 flex 压缩 */
+  canvas {
+    max-width: 100% !important;
+    break-inside: avoid;
+  }
+
+  /* 打印时保留链接地址，纸面上还能追溯来源 */
+  a[href^='http']::after {
+    content: ' (' attr(href) ')';
+    font-size: 8pt;
+    color: #666;
+    word-break: break-all;
+  }
+
+  @page {
+    margin: 12mm;
+  }
+}

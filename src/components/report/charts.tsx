@@ -35,7 +35,7 @@ type EChartsAxisParams = EChartsParams[];
 /**
  * 板块散点图的 value 元组：[x 索引, 涨跌幅, 板块名, 上涨家数, 下跌家数]
  */
-type SectorScatterValue = [number, number, string, number, number];
+type SectorScatterValue = [number, number, string, number, number, number];
 
 /** /api/sector-cons 响应里的单只成分股 */
 interface SectorConsStock {
@@ -218,8 +218,8 @@ export const ThermoChart = memo(function ThermoChart({ data }: { data: ChartData
           symbol: 'none',
           lineStyle: { type: 'dashed', width: 1 },
           data: [
-            { yAxis: -50, lineStyle: { color: theme.theme.blue }, label: { formatter: '冰点 -50°', color: theme.theme.blue, fontSize: 9, position: 'insideEndTop' } },
-            { yAxis: 0, lineStyle: { color: theme.axisColor }, label: { formatter: '中性 0°', color: theme.textColor, fontSize: 9, position: 'insideEndTop' } },
+            { yAxis: -50, lineStyle: { color: theme.theme.blue }, label: { formatter: '冰点 -50°', color: theme.theme.blue, fontSize: 11, position: 'insideEndTop' } },
+            { yAxis: 0, lineStyle: { color: theme.axisColor }, label: { formatter: '中性 0°', color: theme.textColor, fontSize: 11, position: 'insideEndTop' } },
           ],
         },
       },
@@ -237,87 +237,119 @@ export const ThermoChart = memo(function ThermoChart({ data }: { data: ChartData
   );
 });
 
-// 均线偏离率K线图
-// 上证指数近10日K线 + MA均线 + 偏离率合并图表
+/**
+ * 上证指数近 10 日 K 线 + MA5/10/20 + 均线偏离率（上下双图）。
+ *
+ * 2026-12-09 重做，修了 4 个问题：
+ *   1. **MA 用错字段**：`kline.data` 是 ECharts candlestick 的 `[open, close, low, high]`，
+ *      原实现 `closes = data.map(d => d[2])` 取的是**最低价**，MA5/10/20 与全部偏离率都是错的。
+ *   2. **y 轴不贴合数据**：原实现不设 min/max，ECharts 把范围拉到 1000~4000，
+ *      而实际 OHLC 只有 3455~3685，蜡烛被压成顶部一条线。改为按 OHLC∪MA60 贴合 + 1% padding。
+ *   3. **MA60 压力位是超长 series**：原实现用 `Array.from({length: closesLen})` 造了 20 个点
+ *      挂在只有 10 个类目的 x 轴上，长度不匹配；标签还用 `graphic` 硬定位 top:48% 压在图中间。
+ *      改成挂在 K 线 series 上的 markLine。
+ *   4. **偏离率刻度过密**：-3%~4% 八档挤在 25% 高度的 grid 里标签互相压。改为按范围算 interval。
+ */
 export const KlineVolumeChart = memo(function KlineVolumeChart({ data, ma60 }: { data: ChartData; ma60?: number }) {
   const theme = useChartTheme();
   const { kline } = data;
 
-  // Pure data computation — MA, deviation, slicing
   const computed = useMemo(() => {
-    if (!kline || !kline.data || kline.data.length === 0) return null;
+    if (!kline?.data?.length) return null;
 
-    const closes = kline.data.map(d => d[2]);
-    const ma5: (number | null)[] = [];
-    const ma10: (number | null)[] = [];
-    const ma20: (number | null)[] = [];
+    // ECharts candlestick 数据顺序是 [open, close, lowest, highest] —— close 是 d[1]
+    const closes = kline.data.map((d) => d[1]);
 
-    for (let i = 0; i < closes.length; i++) {
-      if (i >= 4) {
-        const sum = closes.slice(i - 4, i + 1).reduce((a, b) => a + b, 0);
-        ma5.push(+(sum / 5).toFixed(2));
-      } else {
-        ma5.push(null);
-      }
-      if (i >= 9) {
-        const sum = closes.slice(i - 9, i + 1).reduce((a, b) => a + b, 0);
-        ma10.push(+(sum / 10).toFixed(2));
-      } else {
-        ma10.push(null);
-      }
-      if (i >= 19) {
-        const sum = closes.slice(i - 19, i + 1).reduce((a, b) => a + b, 0);
-        ma20.push(+(sum / 20).toFixed(2));
-      } else {
-        ma20.push(null);
-      }
-    }
+    const rolling = (window: number): (number | null)[] =>
+      closes.map((_, i) => {
+        if (i < window - 1) return null;
+        const sum = closes.slice(i - window + 1, i + 1).reduce((a, b) => a + b, 0);
+        return +(sum / window).toFixed(2);
+      });
 
-    const deviationMA5 = closes.map((c, i) => ma5[i] ? +(((c - ma5[i]!) / ma5[i]!) * 100).toFixed(2) : null);
-    const deviationMA10 = closes.map((c, i) => ma10[i] ? +(((c - ma10[i]!) / ma10[i]!) * 100).toFixed(2) : null);
-    const deviationMA20 = closes.map((c, i) => ma20[i] ? +(((c - ma20[i]!) / ma20[i]!) * 100).toFixed(2) : null);
+    const ma5 = rolling(5);
+    const ma10 = rolling(10);
+    const ma20 = rolling(20);
+
+    const deviation = (ma: (number | null)[]) =>
+      closes.map((c, i) => (ma[i] ? +(((c - ma[i]!) / ma[i]!) * 100).toFixed(2) : null));
+
+    const dev5 = deviation(ma5);
+    const dev10 = deviation(ma10);
+    const dev20 = deviation(ma20);
 
     const displayCount = 10;
-    const ma60Value = ma60 ?? 3623;
+    const slice = <T,>(arr: T[]) => arr.slice(-displayCount);
+
+    const displayKline = slice(kline.data);
+    const displayMA5 = slice(ma5);
+    const displayMA10 = slice(ma10);
+    const displayMA20 = slice(ma20);
+    const displayDev5 = slice(dev5);
+    const displayDev10 = slice(dev10);
+    const displayDev20 = slice(dev20);
+
+    // y 轴贴合：OHLC 与 MA60 的并集，上下各留 1% padding，蜡烛才有高度
+    const prices: number[] = [];
+    for (const row of displayKline) for (const v of row) if (Number.isFinite(v)) prices.push(v);
+    for (const ma of [displayMA5, displayMA10, displayMA20]) {
+      for (const v of ma) if (v !== null) prices.push(v);
+    }
+    if (typeof ma60 === 'number' && Number.isFinite(ma60)) prices.push(ma60);
+    if (prices.length === 0) return null;
+
+    const rawMin = Math.min(...prices);
+    const rawMax = Math.max(...prices);
+    const pad = (rawMax - rawMin) * 0.01 || 1;
+    const yMin = +(rawMin - pad).toFixed(2);
+    const yMax = +(rawMax + pad).toFixed(2);
+
+    // 偏离率轴：按数据范围算 interval，保证最多 5 档，避免标签互相压
+    const devValues = [...displayDev5, ...displayDev10, ...displayDev20].filter(
+      (v): v is number => v !== null,
+    );
+    const devAbsMax = devValues.length > 0 ? Math.max(...devValues.map(Math.abs)) : 1;
+    const devStep = niceStep(devAbsMax * 2, 5);
+    const devMax = +(Math.ceil(devAbsMax / devStep) * devStep).toFixed(2);
 
     return {
-      displayDates: kline.dates.slice(-displayCount),
-      displayKlineData: kline.data.slice(-displayCount),
-      displayMA5: ma5.slice(-displayCount),
-      displayMA10: ma10.slice(-displayCount),
-      displayMA20: ma20.slice(-displayCount),
-      displayDeviationMA5: deviationMA5.slice(-displayCount),
-      displayDeviationMA10: deviationMA10.slice(-displayCount),
-      displayDeviationMA20: deviationMA20.slice(-displayCount),
-      closesLen: closes.length,
-      ma60Value,
+      displayDates: slice(kline.dates),
+      displayKline,
+      displayMA5,
+      displayMA10,
+      displayMA20,
+      displayDev5,
+      displayDev10,
+      displayDev20,
+      yMin,
+      yMax,
+      devMin: -devMax,
+      devMax,
+      devStep,
+      ma60Value: typeof ma60 === 'number' && Number.isFinite(ma60) ? ma60 : null,
     };
   }, [kline, ma60]);
 
-  // Option assembly — depends on theme + computed data
   const option = useMemo(() => {
     if (!computed) return null;
-    const {
-      displayDates, displayKlineData, displayMA5, displayMA10, displayMA20,
-      displayDeviationMA5, displayDeviationMA10, displayDeviationMA20,
-      closesLen, ma60Value,
-    } = computed;
+    const c = computed;
 
     return {
       animation: false,
       tooltip: { trigger: 'axis', ...theme.tooltip },
       legend: {
-        data: ['K线', 'MA5', 'MA10', 'MA20'],
+        data: ['K线', 'MA5', 'MA10', 'MA20', 'MA5偏离', 'MA10偏离', 'MA20偏离'],
         textStyle: { color: theme.textColor, fontSize: 11 },
         top: 0,
+        itemGap: 10,
       },
       grid: [
-        { left: 50, right: 50, top: 35, height: '55%' },
-        { left: 50, right: 50, top: '65%', height: '25%' },
+        { left: 52, right: 20, top: 34, height: '47%' },
+        { left: 52, right: 20, top: '68%', height: '21%' },
       ],
       xAxis: [
-        { type: 'category', data: displayDates, ...theme.axis, gridIndex: 0, axisLabel: { show: false } },
-        { type: 'category', data: displayDates, ...theme.axis, gridIndex: 1 },
+        { type: 'category', data: c.displayDates, ...theme.axis, gridIndex: 0, axisLabel: { show: false } },
+        { type: 'category', data: c.displayDates, ...theme.axis, gridIndex: 1, axisLabel: { color: theme.axisColor, fontSize: 10 } },
       ],
       yAxis: [
         {
@@ -327,33 +359,59 @@ export const KlineVolumeChart = memo(function KlineVolumeChart({ data, ma60 }: {
           splitLine: theme.split,
           axisLabel: { color: theme.axisColor, fontSize: 10 },
           gridIndex: 0,
+          min: c.yMin,
+          max: c.yMax,
+          scale: true,
         },
         {
           type: 'value',
-          name: '偏离率(%)',
+          name: '偏离率',
           nameTextStyle: { color: theme.labelColor, fontSize: 10 },
           splitLine: theme.split,
-          axisLabel: {
-            color: theme.axisColor,
-            fontSize: 10,
-            formatter: '{value}%',
-          },
+          axisLabel: { color: theme.axisColor, fontSize: 10, formatter: '{value}%' },
           gridIndex: 1,
+          min: c.devMin,
+          max: c.devMax,
+          interval: c.devStep,
         },
       ],
       series: [
         {
           name: 'K线',
           type: 'candlestick',
-          data: displayKlineData,
+          data: c.displayKline,
           xAxisIndex: 0,
           yAxisIndex: 0,
-          itemStyle: { color: theme.theme.red, color0: theme.theme.green, borderColor: theme.theme.red, borderColor0: theme.theme.green },
+          itemStyle: {
+            color: theme.theme.red,
+            color0: theme.theme.green,
+            borderColor: theme.theme.red,
+            borderColor0: theme.theme.green,
+          },
+          // MA60 压力位：markLine 跟着 K 线坐标系走，不再用超长 series + graphic 硬定位
+          markLine: c.ma60Value
+            ? {
+                silent: true,
+                symbol: 'none',
+                data: [
+                  {
+                    yAxis: c.ma60Value,
+                    lineStyle: { color: theme.axisColor, width: 1, type: 'dashed' },
+                    label: {
+                      formatter: `MA60 ${c.ma60Value}`,
+                      color: theme.labelColor,
+                      fontSize: 10,
+                      position: 'insideEndTop',
+                    },
+                  },
+                ],
+              }
+            : undefined,
         },
         {
           name: 'MA5',
           type: 'line',
-          data: displayMA5,
+          data: c.displayMA5,
           xAxisIndex: 0,
           yAxisIndex: 0,
           smooth: true,
@@ -364,7 +422,7 @@ export const KlineVolumeChart = memo(function KlineVolumeChart({ data, ma60 }: {
         {
           name: 'MA10',
           type: 'line',
-          data: displayMA10,
+          data: c.displayMA10,
           xAxisIndex: 0,
           yAxisIndex: 0,
           smooth: true,
@@ -375,7 +433,7 @@ export const KlineVolumeChart = memo(function KlineVolumeChart({ data, ma60 }: {
         {
           name: 'MA20',
           type: 'line',
-          data: displayMA20,
+          data: c.displayMA20,
           xAxisIndex: 0,
           yAxisIndex: 0,
           smooth: true,
@@ -384,9 +442,9 @@ export const KlineVolumeChart = memo(function KlineVolumeChart({ data, ma60 }: {
           connectNulls: false,
         },
         {
-          name: 'MA5偏离率',
+          name: 'MA5偏离',
           type: 'line',
-          data: displayDeviationMA5,
+          data: c.displayDev5,
           xAxisIndex: 1,
           yAxisIndex: 1,
           smooth: true,
@@ -395,11 +453,17 @@ export const KlineVolumeChart = memo(function KlineVolumeChart({ data, ma60 }: {
           lineStyle: { color: theme.theme.yellow, width: 1.5, type: 'dashed' },
           itemStyle: { color: theme.theme.yellow },
           connectNulls: false,
+          // 0 轴基准线：偏离率转正/转负的分界
+          markLine: {
+            silent: true,
+            symbol: 'none',
+            data: [{ yAxis: 0, lineStyle: { color: theme.axisColor, width: 1, type: 'solid' }, label: { show: false } }],
+          },
         },
         {
-          name: 'MA10偏离率',
+          name: 'MA10偏离',
           type: 'line',
-          data: displayDeviationMA10,
+          data: c.displayDev10,
           xAxisIndex: 1,
           yAxisIndex: 1,
           smooth: true,
@@ -410,9 +474,9 @@ export const KlineVolumeChart = memo(function KlineVolumeChart({ data, ma60 }: {
           connectNulls: false,
         },
         {
-          name: 'MA20偏离率',
+          name: 'MA20偏离',
           type: 'line',
-          data: displayDeviationMA20,
+          data: c.displayDev20,
           xAxisIndex: 1,
           yAxisIndex: 1,
           smooth: true,
@@ -422,44 +486,35 @@ export const KlineVolumeChart = memo(function KlineVolumeChart({ data, ma60 }: {
           itemStyle: { color: theme.theme.purple },
           connectNulls: false,
         },
-        {
-          name: 'MA60压力位',
-          type: 'line',
-          data: Array.from({ length: closesLen }, () => ma60Value),
-          xAxisIndex: 0,
-          yAxisIndex: 0,
-          symbol: 'none',
-          lineStyle: { color: theme.axisColor, width: 1, type: 'dotted' },
-          tooltip: { show: false },
-        },
       ],
-      graphic: ma60Value ? [
-        {
-          type: 'text',
-          left: 'right',
-          top: '48%',
-          style: {
-            text: `MA60(${ma60Value})压力位`,
-            fill: theme.axisColor,
-            fontSize: 10,
-          },
-        },
-      ] : [],
     };
   }, [theme, computed]);
 
-  if (!computed) return null;
+  if (!option) return null;
 
   return (
     <ReactECharts
       opts={{ renderer: "canvas" }}
       notMerge={true}
       lazyUpdate={false}
-      style={{ height: 280 }}
-      option={option!}
+      style={{ height: 340 }}
+      option={option}
     />
   );
 });
+
+/**
+ * 把一个数值范围切成不超过 maxTicks 档的「整齐」步长（1 / 2 / 2.5 / 5 × 10^n）。
+ * 用于偏离率轴 —— ECharts 自动刻度在窄 grid 里会塞进 8 档，标签互相压。
+ */
+function niceStep(range: number, maxTicks: number): number {
+  if (!Number.isFinite(range) || range <= 0) return 1;
+  const rough = range / maxTicks;
+  const magnitude = 10 ** Math.floor(Math.log10(rough));
+  const residual = rough / magnitude;
+  const nice = residual <= 1 ? 1 : residual <= 2 ? 2 : residual <= 2.5 ? 2.5 : residual <= 5 ? 5 : 10;
+  return +(nice * magnitude).toFixed(4);
+}
 
 // 上证/深证成交量折线图
 export const IndexVolumesChart = memo(function IndexVolumesChart({ data }: { data: ChartData }) {
@@ -581,51 +636,68 @@ export const IntradayChart = memo(function IntradayChart({ data }: { data: Chart
   const { intraday } = data;
   const theme = useChartTheme();
 
-  const computed = useMemo(() => ({
-    times: intraday.times,
-    prices: intraday.prices,
-    yMin: Math.min(...intraday.prices) - 30,
-    yMax: Math.max(...intraday.prices) + 20,
-    prevClose: intraday.prevClose,
-  }), [intraday]);
+  const computed = useMemo(() => {
+    const times = intraday?.times ?? [];
+    const prices = intraday?.prices ?? [];
+    const prevClose = intraday?.prevClose ?? 0;
+    // 空序列时 Math.min(...[]) === Infinity，会让 ECharts 拿到非法坐标轴直接报错。
+    // 采集脚本没跑 fetch_market_data_akshare.py 时 intraday 就是空的（times: []）。
+    if (times.length === 0 || prices.length === 0) return null;
+    const lo = Math.min(...prices);
+    const hi = Math.max(...prices);
+    // 振幅极小时（例如全天横盘）给一个最小窗口，否则 y 轴退化成一条线
+    const pad = Math.max((hi - lo) * 0.15, hi * 0.002, 1);
+    return {
+      times,
+      prices,
+      yMin: +(lo - pad).toFixed(2),
+      yMax: +(hi + pad).toFixed(2),
+      prevClose,
+    };
+  }, [intraday]);
 
-  const option = useMemo(() => ({
-    animation: false,
-    tooltip: { trigger: 'axis', ...theme.tooltip },
-    grid: { left: 48, right: 10, top: 10, bottom: 24 },
-    xAxis: { type: 'category', data: computed.times, ...theme.axis },
-    yAxis: { type: 'value', min: computed.yMin, max: computed.yMax, splitLine: theme.split, axisLabel: { color: theme.axisColor, fontSize: 9 } },
-    series: [
-      {
-        type: 'line',
-        data: computed.prices,
-        smooth: true,
-        lineStyle: { color: theme.theme.red, width: 2 },
-        itemStyle: { color: theme.theme.red },
-        areaStyle: {
-          color: {
-            type: 'linear',
-            x: 0, y: 0, x2: 0, y2: 1,
-            colorStops: [
-              { offset: 0, color: hexToRgba(theme.theme.red, 0.15) },
-              { offset: 1, color: hexToRgba(theme.theme.red, 0) },
-            ],
-          },
-        },
-        markLine: {
-          silent: true,
-          symbol: 'none',
-          data: [
-            {
-              yAxis: computed.prevClose,
-              lineStyle: { color: theme.axisColor, type: 'dashed' },
-              label: { formatter: `昨收 ${computed.prevClose}`, color: theme.labelColor, fontSize: 9 },
+  const option = useMemo(() => {
+    if (!computed) return null;
+    return {
+      animation: false,
+      tooltip: { trigger: 'axis', ...theme.tooltip },
+      grid: { left: 48, right: 10, top: 10, bottom: 24 },
+      xAxis: { type: 'category', data: computed.times, ...theme.axis },
+      yAxis: { type: 'value', min: computed.yMin, max: computed.yMax, splitLine: theme.split, axisLabel: { color: theme.axisColor, fontSize: 11 } },
+      series: [
+        {
+          type: 'line',
+          data: computed.prices,
+          smooth: true,
+          lineStyle: { color: theme.theme.red, width: 2 },
+          itemStyle: { color: theme.theme.red },
+          areaStyle: {
+            color: {
+              type: 'linear',
+              x: 0, y: 0, x2: 0, y2: 1,
+              colorStops: [
+                { offset: 0, color: hexToRgba(theme.theme.red, 0.15) },
+                { offset: 1, color: hexToRgba(theme.theme.red, 0) },
+              ],
             },
-          ],
+          },
+          markLine: computed.prevClose > 0 ? {
+            silent: true,
+            symbol: 'none',
+            data: [
+              {
+                yAxis: computed.prevClose,
+                lineStyle: { color: theme.axisColor, type: 'dashed' },
+                label: { formatter: `昨收 ${computed.prevClose}`, color: theme.labelColor, fontSize: 11 },
+              },
+            ],
+          } : undefined,
         },
-      },
-    ],
-  }), [theme, computed]);
+      ],
+    };
+  }, [theme, computed]);
+
+  if (!option) return null;
 
   return (
     <ReactECharts
@@ -639,6 +711,16 @@ export const IntradayChart = memo(function IntradayChart({ data }: { data: Chart
 });
 
 // 盘中异动板块图表
+/**
+ * 圆点直径范围（px）。按 |涨跌幅| 线性映射。
+ *
+ * 上限从 30 降到 24：10:00 时段有 8 个点挤在 1.8%~3.5% 之间，
+ * 30px 的大圆会把同位置的小圆整个盖住。24px 仍保留 2.4 倍的大小差，
+ * 「谁最猛」一眼可辨，重叠也轻了。
+ */
+const MIN_SYMBOL = 10;
+const MAX_SYMBOL = 24;
+
 export const IntradaySectorsChart = memo(function IntradaySectorsChart({ data }: { data: ChartData }) {
   const { intradaySectors } = data;
   const theme = useChartTheme();
@@ -648,6 +730,7 @@ export const IntradaySectorsChart = memo(function IntradaySectorsChart({ data }:
     change: number;
     upCount: number;
     downCount: number;
+    hasCount: boolean;
   } | null>(null);
 
   // Pure data computation — structural scatter data without theme colors
@@ -657,30 +740,57 @@ export const IntradaySectorsChart = memo(function IntradaySectorsChart({ data }:
     const { times, sectors } = intradaySectors;
 
     // Build raw scatter data (theme-independent)
-    const rawScatter = sectors.map((s) => ({
-      x: times.indexOf(s.time),
-      y: s.change,
-      name: s.name,
-      isPositive: s.change >= 0,
-      upCount: s.upCount ?? 0,
-      downCount: s.downCount ?? 0,
-      totalCount: (s.upCount ?? 0) + (s.downCount ?? 0),
-    }));
+    const rawScatter = sectors.map((s) => {
+      const totalCount = (s.upCount ?? 0) + (s.downCount ?? 0);
+      return {
+        x: times.indexOf(s.time),
+        y: s.change,
+        name: s.name,
+        isPositive: s.change >= 0,
+        upCount: s.upCount ?? 0,
+        downCount: s.downCount ?? 0,
+        totalCount,
+        // 历史分时接口只给 OHLCV，没有涨跌家数 —— 弹窗据此降级，不显示 0:0
+        hasCount: totalCount > 0,
+      };
+    });
 
-    return { times, rawScatter };
+    // 标签策略：每个时刻只给绝对涨跌幅最大的 1 个板块显示标签。
+    // 若按全局前 N 个取，这些点会集中在波动最大的同一时刻（如 15:00 收盘），
+    // 标签在同一 x 坐标垂直堆叠、互相压住。每时刻 1 个标签 = 最多 5 个，绝不重叠。
+    const labeled = new Set<string>();
+    for (let xi = 0; xi < times.length; xi++) {
+      const atTime = rawScatter.filter((s) => s.x === xi);
+      if (atTime.length === 0) continue;
+      const top = atTime.reduce((a, b) => (Math.abs(b.y) > Math.abs(a.y) ? b : a));
+      labeled.add(`${top.name}@${xi}`);
+    }
+
+    return { times, rawScatter, labeled };
   }, [intradaySectors]);
 
   // Option assembly — applies theme colors to pre-computed structural data
   const option = useMemo(() => {
     if (!computed) return null;
-    const { times, rawScatter } = computed;
+    const { times, rawScatter, labeled } = computed;
 
-    const maxTotal = Math.max(...rawScatter.map((s) => s.totalCount), 1);
+    // 圆点大小按 |涨跌幅| 归一化。
+    // 原实现用 totalCount（涨跌家数之和），但 intradaySectors 来自历史分时接口，
+    // upCount/downCount 全是 null → totalCount 恒为 0，`val[5] || 1` 兜底成 1、
+    // maxTotal 也兜底成 1，导致 ratio 恒等于 1、所有圆点一样大（最大号）。
+    // 改用 |change|：幅度越大圆点越大。
+    const maxAbsChange = Math.max(...rawScatter.map((s) => Math.abs(s.y)), 0.01);
 
     const scatterData = rawScatter.map((s) => ({
       value: [s.x, s.y, s.name, s.upCount, s.downCount, s.totalCount] as [number, number, string, number, number, number],
       itemStyle: {
         color: s.isPositive ? theme.theme.red : theme.theme.green,
+        // 半透明 + 底色描边：同时刻 8 个板块常挤在 1.5 个百分点的带子里
+        // （15:00 全在 4.76%~6.23%），y 方向分不开，圆点必然叠。
+        // 描边让叠在一起的点能看出层数，半透明让被盖住的点仍可见。
+        opacity: 0.72,
+        borderColor: theme.theme.background,
+        borderWidth: 1.5,
       },
     }));
 
@@ -689,8 +799,10 @@ export const IntradaySectorsChart = memo(function IntradaySectorsChart({ data }:
       tooltip: {
         ...theme.tooltip,
         formatter: (params: EChartsParams) => {
-          const [x, y, name, upCount, downCount] = params.value as SectorScatterValue;
-          return `${name}<br/>${times[x]}<br/>涨跌幅: ${y > 0 ? '+' : ''}${y.toFixed(2)}%<br/>上涨: ${upCount}家 / 下跌: ${downCount}家`;
+          const [x, y, name, upCount, downCount, totalCount] = params.value as SectorScatterValue;
+          const head = `${name}<br/>${times[x]}<br/>涨跌幅: ${y > 0 ? '+' : ''}${y.toFixed(2)}%`;
+          // 分时接口没有涨跌家数时不编造，只显示涨跌幅
+          return totalCount > 0 ? `${head}<br/>上涨: ${upCount}家 / 下跌: ${downCount}家` : head;
         },
       },
       grid: { left: 50, right: 10, top: 20, bottom: 30 },
@@ -698,36 +810,43 @@ export const IntradaySectorsChart = memo(function IntradaySectorsChart({ data }:
         type: 'category',
         data: times,
         ...theme.axis,
-        axisLabel: { color: theme.axisColor, fontSize: 9, rotate: 0 },
+        axisLabel: { color: theme.axisColor, fontSize: 11, rotate: 0 },
       },
       yAxis: {
         type: 'value',
         name: '涨跌幅%',
-        nameTextStyle: { color: theme.labelColor, fontSize: 9 },
+        nameTextStyle: { color: theme.labelColor, fontSize: 11 },
         splitLine: theme.split,
-        axisLabel: { color: theme.axisColor, fontSize: 9, formatter: '{value}%' },
+        axisLabel: { color: theme.axisColor, fontSize: 11, formatter: '{value}%' },
       },
       series: [
         {
           type: 'scatter',
           data: scatterData,
           symbolSize: (val: number[]) => {
-            const totalCount = val[5] || 1;
-            const ratio = totalCount / maxTotal;
-            return Math.max(12, Math.min(35, ratio * 25 + 10));
+            const ratio = Math.abs(val[1]) / maxAbsChange;
+            return MIN_SYMBOL + ratio * (MAX_SYMBOL - MIN_SYMBOL);
           },
           label: {
             show: true,
             position: 'top',
-            formatter: (params: EChartsParams) => (params.value as SectorScatterValue)[2],
+            formatter: (params: EChartsParams) => {
+              const [x, , name] = params.value as SectorScatterValue;
+              return labeled.has(`${name}@${x}`) ? name : '';
+            },
             color: theme.textColor,
-            fontSize: 9,
+            fontSize: 11,
             fontWeight: 600,
           },
           emphasis: {
+            // hover 时放大 + 变实心：叠在一起的点靠这个逐个辨认
+            scale: 1.6,
             itemStyle: {
-              shadowBlur: 10,
-              shadowColor: hexToRgba(theme.textColor, 0.3),
+              opacity: 1,
+              borderColor: theme.theme.background,
+              borderWidth: 2,
+              shadowBlur: 12,
+              shadowColor: hexToRgba(theme.textColor, 0.35),
             },
           },
         },
@@ -746,6 +865,7 @@ export const IntradaySectorsChart = memo(function IntradaySectorsChart({ data }:
           change: sector.y,
           upCount: sector.upCount,
           downCount: sector.downCount,
+          hasCount: sector.hasCount,
         });
       }
     }
@@ -787,7 +907,8 @@ export const IntradaySectorsChart = memo(function IntradaySectorsChart({ data }:
               {selectedSector.time} · 涨跌幅 {selectedSector.change > 0 ? '+' : ''}{selectedSector.change.toFixed(2)}%
             </div>
             
-            {/* 上涨/下跌 比例条 */}
+            {/* 上涨/下跌 比例条 —— 分时接口无家数时不渲染，避免出现 0:0 */}
+            {selectedSector.hasCount && (
             <div className="mt-4">
               <div className="text-xs mb-2" style={{ color: theme.labelColor }}>
                 上涨/下跌 比例
@@ -813,7 +934,10 @@ export const IntradaySectorsChart = memo(function IntradaySectorsChart({ data }:
                 </div>
               </div>
             </div>
+            )}
 
+            {selectedSector.hasCount ? (
+            <>
             <div className="mt-4 flex gap-6">
               <div className="text-center">
                 <div className="text-2xl font-bold" style={{ color: theme.theme.red }}>
@@ -832,11 +956,16 @@ export const IntradaySectorsChart = memo(function IntradaySectorsChart({ data }:
                 </div>
               </div>
             </div>
-            
+
             <div className="mt-3 text-xs" style={{ color: theme.labelColor }}>
               涨跌比 {selectedSector.upCount}:{selectedSector.downCount} · 共 {selectedSector.upCount + selectedSector.downCount} 家
             </div>
-            
+            </>
+            ) : (
+            <div className="mt-4 text-xs" style={{ color: theme.labelColor }}>
+              分时接口仅提供价格，涨跌家数需盘中实时采样
+            </div>
+            )}
             <div className="mt-2 text-xs" style={{ color: theme.labelColor }}>
               点击空白处关闭
             </div>
@@ -876,6 +1005,18 @@ export const SectorChart = memo(function SectorChart({ data }: { data: ChartData
     };
   }, [sectors]);
 
+  // x 轴范围按数据实际极值算：写死 min:-3 / max:5 会让 7.56% 的条顶到轴外被截断。
+  // 两侧各留 25% 余量放数值标签，再向整数取整。
+  const axisRange = useMemo(() => {
+    if (computed.changes.length === 0) return { min: -3, max: 5 };
+    const maxUp = Math.max(...computed.changes, 0);
+    const maxDown = Math.min(...computed.changes, 0);
+    return {
+      min: Math.floor(maxDown * 1.25),
+      max: Math.ceil(maxUp * 1.25),
+    };
+  }, [computed.changes]);
+
   const handleBarClick = async (params: { name: string; change?: number }) => {
     const sectorName = params.name;
     const change = params.change;
@@ -909,9 +1050,9 @@ export const SectorChart = memo(function SectorChart({ data }: { data: ChartData
     xAxis: {
       type: 'value',
       splitLine: theme.split,
-      axisLabel: { color: theme.axisColor, fontSize: 9, formatter: '{value}%' },
-      min: -3,
-      max: 5,
+      axisLabel: { color: theme.axisColor, fontSize: 11, formatter: '{value}%' },
+      min: axisRange.min,
+      max: axisRange.max,
       interval: 1,
     },
     yAxis: {
@@ -943,14 +1084,15 @@ export const SectorChart = memo(function SectorChart({ data }: { data: ChartData
         label: { show: false },
       },
     ],
-  }), [theme, computed]);
+  }), [theme, computed, axisRange]);
 
   const chartHeight = Math.max(160, computed.names.length * 20 + 40);
 
-  // 成分股：领涨/领跌各取前 10，避免只显示涨幅榜造成的幸存者偏差
+  // 成分股：领涨/领跌各取前 10。必须按涨跌方向过滤，否则普跌板块里
+  // 领涨列会把下跌股也塞进去，与领跌列重复（例如贵金属 14 只只有 1 只涨）。
   const consStocks: SectorConsStock[] = Array.isArray(sectorCons?.stocks) ? sectorCons.stocks : [];
-  const topGainers = [...consStocks].sort((a, b) => b.change - a.change).slice(0, 10);
-  const topLosers = [...consStocks].sort((a, b) => a.change - b.change).slice(0, 10);
+  const topGainers = [...consStocks].filter((s) => s.change > 0).sort((a, b) => b.change - a.change).slice(0, 10);
+  const topLosers = [...consStocks].filter((s) => s.change < 0).sort((a, b) => a.change - b.change).slice(0, 10);
   const consUpCount: number =
     typeof sectorCons?.upCount === "number"
       ? sectorCons.upCount
@@ -972,7 +1114,7 @@ export const SectorChart = memo(function SectorChart({ data }: { data: ChartData
         <span className="text-[11px] font-medium" style={{ color: theme.textColor }}>
           {stock.name}
         </span>
-        <span className="text-[10px]" style={{ color: theme.axisColor }}>
+        <span className="text-[11px]" style={{ color: theme.axisColor }}>
           {stock.code}
         </span>
       </div>
@@ -986,7 +1128,7 @@ export const SectorChart = memo(function SectorChart({ data }: { data: ChartData
           </span>
         )}
         {stock.price !== null && stock.price !== undefined && (
-          <span className="text-[10px]" style={{ color: theme.axisColor }}>
+          <span className="text-[11px]" style={{ color: theme.axisColor }}>
             ¥{Number(stock.price).toFixed(2)}
           </span>
         )}
@@ -1048,7 +1190,7 @@ export const SectorChart = memo(function SectorChart({ data }: { data: ChartData
                   <div className="text-[22px] font-medium" style={{ color: theme.theme.red }}>
                     {sectorCons.error}
                   </div>
-                  <div className="text-[16px] mt-4" style={{ color: theme.axisColor }}>
+                  <div className="text-[15px] mt-4" style={{ color: theme.axisColor }}>
                     数据源：多源免费行情接口，已禁用历史缓存
                   </div>
                 </div>
@@ -1090,7 +1232,7 @@ export const SectorChart = memo(function SectorChart({ data }: { data: ChartData
                     </div>
                   </div>
 
-                  <div className="text-center mt-3 text-[10px] pt-2 border-t" style={{ color: theme.axisColor, borderColor: theme.isDark ? '#424245' : '#d2d2d7' }}>
+                  <div className="text-center mt-3 text-[11px] pt-2 border-t" style={{ color: theme.axisColor, borderColor: theme.isDark ? '#424245' : '#d2d2d7' }}>
                     {sectorCons?.matchedName ? `${sectorCons.matchedName} · ` : ""}
                     数据源：
                     {sectorCons?.dataSource === "东方财富一级行业"
@@ -1105,7 +1247,7 @@ export const SectorChart = memo(function SectorChart({ data }: { data: ChartData
             </div>
 
             {/* 底部关闭提示 */}
-            <div className="text-center mt-5 text-[16px]" style={{ color: theme.axisColor }}>
+            <div className="text-center mt-5 text-[15px]" style={{ color: theme.axisColor }}>
               点击空白处关闭弹窗
             </div>
           </div>
@@ -1117,7 +1259,24 @@ export const SectorChart = memo(function SectorChart({ data }: { data: ChartData
 
 export const FundsChart = memo(function FundsChart({ data }: { data: ChartData }) {
   const theme = useChartTheme();
-  const { funds } = data;
+  const { funds, sectorFunds } = data;
+
+  // 行业资金流横截面：有真实 sectorFunds 时用「今日行业净流入」替代只有单点的
+  // 多日 funds 柱状图；缺数据时完整回退原逻辑。绝不用编造值填图。
+  const sectorView = useMemo(() => {
+    if (!sectorFunds) return null;
+    const inflow = (sectorFunds.inflow || []).filter((x) => Number.isFinite(x.amount)).slice(0, 8);
+    const outflow = (sectorFunds.outflow || []).filter((x) => Number.isFinite(x.amount)).slice(0, 8);
+    const rows = [...inflow, ...outflow];
+    if (!rows.length) return null;
+    return {
+      names: rows.map((r) => r.name),
+      values: rows.map((r) => r.amount),
+    };
+  }, [sectorFunds]);
+
+  const fundsScaleIn = Math.max(...(sectorFunds?.inflow || []).map((i) => Math.abs(i.amount)), 1);
+  const fundsScaleOut = Math.max(...(sectorFunds?.outflow || []).map((i) => Math.abs(i.amount)), 1);
   const [showModal, setShowModal] = useState(false);
   const [modalDate, setModalDate] = useState('');
   const [lhbData, setLhbData] = useState<LhbRow[]>([]);
@@ -1139,6 +1298,8 @@ export const FundsChart = memo(function FundsChart({ data }: { data: ChartData }
   }, [funds]);
 
   const handleChartClick = async (params: EChartsParams) => {
+    // 横截面模式下 x 轴是行业名，按「M/DD」解析去拉龙虎榜必然拿错日期的数据。
+    if (sectorView) return;
     setShowModal(true);
     setLoading(true);
     try {
@@ -1192,25 +1353,61 @@ export const FundsChart = memo(function FundsChart({ data }: { data: ChartData }
     }
   };
 
-  const option = useMemo(() => ({
-    animation: false,
-    tooltip: { trigger: 'axis', ...theme.tooltip },
-    legend: { data: ['主力净流入'], textStyle: { color: theme.textColor, fontSize: 10 }, top: 0 },
-    grid: { left: 50, right: 10, top: 28, bottom: 24 },
-    xAxis: { type: 'category', data: computed.dates, ...theme.axis },
-    yAxis: { type: 'value', name: '亿', nameTextStyle: { color: theme.labelColor, fontSize: 9 }, splitLine: theme.split, axisLabel: { color: theme.axisColor, fontSize: 9 } },
-    series: [
-      {
-        name: '主力净流入',
-        type: 'bar',
-        data: computed.values.map((v) => ({
-          value: v,
-          itemStyle: { color: v >= 0 ? theme.theme.red : theme.theme.green, borderRadius: v >= 0 ? [3, 3, 0, 0] : [0, 0, 3, 3] },
-        })),
-        barWidth: '35%',
-      },
-    ],
-  }), [theme, computed]);
+  const option = useMemo(() => {
+    if (sectorView) {
+      return {
+        animation: false,
+        tooltip: { trigger: 'axis', ...theme.tooltip },
+        grid: { left: 50, right: 10, top: 12, bottom: 62 },
+        xAxis: {
+          type: 'category',
+          data: sectorView.names,
+          ...theme.axis,
+          axisLabel: { color: theme.axisColor, fontSize: 11, rotate: 45, interval: 0 },
+        },
+        yAxis: {
+          type: 'value',
+          name: '净流入',
+          nameTextStyle: { color: theme.labelColor, fontSize: 11 },
+          splitLine: theme.split,
+          axisLabel: { color: theme.axisColor, fontSize: 11 },
+        },
+        series: [
+          {
+            name: '行业净流入',
+            type: 'bar',
+            data: sectorView.values.map((v) => ({
+              value: v,
+              itemStyle: {
+                color: v >= 0 ? theme.theme.red : theme.theme.green,
+                borderRadius: v >= 0 ? [3, 3, 0, 0] : [0, 0, 3, 3],
+              },
+            })),
+            barWidth: '55%',
+          },
+        ],
+      };
+    }
+    return {
+      animation: false,
+      tooltip: { trigger: 'axis', ...theme.tooltip },
+      legend: { data: ['主力净流入'], textStyle: { color: theme.textColor, fontSize: 10 }, top: 0 },
+      grid: { left: 50, right: 10, top: 28, bottom: 24 },
+      xAxis: { type: 'category', data: computed.dates, ...theme.axis },
+      yAxis: { type: 'value', name: '亿', nameTextStyle: { color: theme.labelColor, fontSize: 11 }, splitLine: theme.split, axisLabel: { color: theme.axisColor, fontSize: 11 } },
+      series: [
+        {
+          name: '主力净流入',
+          type: 'bar',
+          data: computed.values.map((v) => ({
+            value: v,
+            itemStyle: { color: v >= 0 ? theme.theme.red : theme.theme.green, borderRadius: v >= 0 ? [3, 3, 0, 0] : [0, 0, 3, 3] },
+          })),
+          barWidth: '35%',
+        },
+      ],
+    };
+  }, [theme, computed, sectorView]);
 
   return (
     <>
@@ -1219,19 +1416,19 @@ export const FundsChart = memo(function FundsChart({ data }: { data: ChartData }
           opts={{ renderer: "canvas" }}
           notMerge={true}
           lazyUpdate={false}
-          style={{ height: 200, cursor: 'pointer' }}
+          style={{ height: 200, cursor: sectorView ? 'default' : 'pointer' }}
           option={option}
-          onEvents={{ click: handleChartClick }}
+          onEvents={sectorView ? {} : { click: handleChartClick }}
         />
       </div>
       
-      {/* 行业资金净流入排行（默认折叠） */}
+      {/* 行业资金净流入排行（默认折叠）；数值为数据源接口原值，不臆断单位 */}
       {data.sectorFunds && (
         <div className="mt-3">
           <button
             type="button"
             onClick={() => setSectorFundsExpanded(!sectorFundsExpanded)}
-            className="flex w-full items-center justify-between rounded-lg px-2 py-1.5 text-left transition-colors hover:bg-[var(--color-bg-muted)]"
+            className="flex w-full items-center justify-between rounded-lg px-2 py-1.5 text-left transition-colors hover:bg-muted"
           >
             <h4 className="text-xs font-semibold text-[var(--color-text-primary)] flex items-center gap-1.5">
               <span
@@ -1242,52 +1439,52 @@ export const FundsChart = memo(function FundsChart({ data }: { data: ChartData }
                   <path d="M3 1.5L7 5L3 8.5" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"/>
                 </svg>
               </span>
-              申万一级行业资金净流入排行
+              行业资金净流入排行
             </h4>
-            <span className="text-[10px] text-[var(--color-text-tertiary)]">
+            <span className="text-[11px] text-[var(--color-text-tertiary)]">
               {sectorFundsExpanded
-                ? `合计: ${data.sectorFunds.total >= 0 ? '+' : ''}${data.sectorFunds.total.toFixed(2)}亿 · 点击收起`
+                ? `全行业合计: ${data.sectorFunds.total >= 0 ? '+' : ''}${data.sectorFunds.total.toFixed(2)} · 点击收起`
                 : '点击展开'}
             </span>
           </button>
           {sectorFundsExpanded && (
             <div className="mt-2 space-y-2">
               <div>
-                <div className="text-xs text-[var(--color-text-tertiary)] mb-1">主力净流入 TOP5</div>
+                <div className="text-xs text-[var(--color-text-tertiary)] mb-1">净流入 TOP5</div>
                 {data.sectorFunds.inflow.slice(0, 5).map((item: { name: string; amount: number; change: number }) => (
                   <div key={item.name} className="flex items-center justify-between py-1">
                     <span className="text-xs text-[var(--color-text-secondary)] w-20 truncate">{item.name}</span>
-                    <div className="flex-1 mx-2 h-2 bg-[var(--color-bg-muted)] rounded-full overflow-hidden">
+                    <div className="flex-1 mx-2 h-2 bg-muted rounded-full overflow-hidden">
                       <div
                         className="h-full rounded-full bg-[#dc2626]"
-                        style={{ width: `${Math.min(Math.abs(item.amount) / 80 * 100, 100)}%` }}
+                        style={{ width: `${Math.min(Math.abs(item.amount) / fundsScaleIn * 100, 100)}%` }}
                       />
                     </div>
                     <span className="text-xs font-medium w-14 text-right tabular-nums text-[#dc2626]">
-                      +{item.amount.toFixed(2)}亿
+                      +{item.amount.toFixed(2)}
                     </span>
                   </div>
                 ))}
               </div>
               <div>
-                <div className="text-xs text-[var(--color-text-tertiary)] mb-1">主力净流出 TOP5</div>
+                <div className="text-xs text-[var(--color-text-tertiary)] mb-1">净流出 TOP5</div>
                 {data.sectorFunds.outflow.slice(0, 5).map((item: { name: string; amount: number; change: number }) => (
                   <div key={item.name} className="flex items-center justify-between py-1">
                     <span className="text-xs text-[var(--color-text-secondary)] w-20 truncate">{item.name}</span>
-                    <div className="flex-1 mx-2 h-2 bg-[var(--color-bg-muted)] rounded-full overflow-hidden">
+                    <div className="flex-1 mx-2 h-2 bg-muted rounded-full overflow-hidden">
                       <div
                         className="h-full rounded-full bg-[#16a34a] ml-auto"
-                        style={{ width: `${Math.min(Math.abs(item.amount) / 400 * 100, 100)}%` }}
+                        style={{ width: `${Math.min(Math.abs(item.amount) / fundsScaleOut * 100, 100)}%` }}
                       />
                     </div>
                     <span className="text-xs font-medium w-14 text-right tabular-nums text-[#16a34a]">
-                      -{Math.abs(item.amount).toFixed(2)}亿
+                      -{Math.abs(item.amount).toFixed(2)}
                     </span>
                   </div>
                 ))}
               </div>
-              <div className="mt-1 text-[10px] text-[var(--color-text-tertiary)] text-right">
-                数据来源: {data.sectorFunds.source}
+              <div className="mt-1 text-[11px] text-[var(--color-text-tertiary)] text-right">
+                数据来源: {data.sectorFunds.source} · 数值为接口原值
               </div>
             </div>
           )}
@@ -1357,7 +1554,7 @@ export const FundsChart = memo(function FundsChart({ data }: { data: ChartData }
                               <div className="flex items-center gap-1.5">
                                 <span>{item.名称}</span>
                                 {item.三日上榜 && (
-                                  <span className="px-1.5 py-0.5 rounded text-[10px] bg-primary/20 text-primary whitespace-nowrap">
+                                  <span className="px-1.5 py-0.5 rounded text-[11px] bg-primary/20 text-primary whitespace-nowrap">
                                     三日累计
                                   </span>
                                 )}
@@ -1434,7 +1631,7 @@ export const FundsChart = memo(function FundsChart({ data }: { data: ChartData }
                                 {seat.净额 >= 0 ? '+' : ''}{(seat.净额 / 10000).toFixed(0)}
                               </td>
                               <td className="py-2 px-2 text-center" style={{ color: theme.labelColor }}>
-                                <span className={`px-1.5 py-0.5 rounded text-[10px] ${
+                                <span className={`px-1.5 py-0.5 rounded text-[11px] ${
                                   seat.方向 === '买入'
                                     ? 'bg-red-500/15 text-red-500'
                                     : 'bg-green-500/15 text-green-500'
@@ -1496,7 +1693,7 @@ export const FundsChart = memo(function FundsChart({ data }: { data: ChartData }
                     </table>
                   </div>
                   {blockData.length > 30 && (
-                    <p className="text-[10px] mt-2 text-center" style={{ color: theme.labelColor }}>
+                    <p className="text-[11px] mt-2 text-center" style={{ color: theme.labelColor }}>
                       共 {blockData.length} 条，仅展示前 30 条
                     </p>
                   )}
@@ -1504,7 +1701,7 @@ export const FundsChart = memo(function FundsChart({ data }: { data: ChartData }
                 
                 {/* 风险提示 */}
                 <div className="mt-4 pt-3" style={{ borderTop: `1px solid ${theme.isDark ? '#424245' : '#d2d2d7'}` }}>
-                  <p className="text-[10px] leading-relaxed" style={{ color: theme.labelColor }}>
+                  <p className="text-[11px] leading-relaxed" style={{ color: theme.labelColor }}>
                     <strong>风险提示：</strong>龙虎榜复盘仅用作工作素材，不构成任何交易建议。数据来源于东方财富官方，净买额严格区分「当日单日净额」与「三日周期累计净额」，上榜原因与交易所公示保持一致。
                   </p>
                 </div>
@@ -1551,27 +1748,27 @@ export const LimitsChart = memo(function LimitsChart({ data }: { data: ChartData
     animation: false,
     tooltip: { trigger: 'axis', ...theme.tooltip },
     legend: [
-      { data: ['涨停'], textStyle: { color: theme.textColor, fontSize: 9 }, top: 0, left: 50 },
-      { data: ['跌停'], textStyle: { color: theme.textColor, fontSize: 9 }, top: 0, left: 110 },
-      { data: ['情绪温度'], textStyle: { color: theme.textColor, fontSize: 9 }, top: 0, right: 50 },
+      { data: ['涨停'], textStyle: { color: theme.textColor, fontSize: 11 }, top: 0, left: 50 },
+      { data: ['跌停'], textStyle: { color: theme.textColor, fontSize: 11 }, top: 0, left: 110 },
+      { data: ['情绪温度'], textStyle: { color: theme.textColor, fontSize: 11 }, top: 0, right: 50 },
     ],
     grid: { left: 40, right: 40, top: 28, bottom: 24 },
     xAxis: { type: 'category', data: computed.dates, ...theme.axis },
     yAxis: [
-      { type: 'value', name: '只', nameLocation: 'end', nameGap: 8, nameTextStyle: { color: theme.labelColor, fontSize: 9 }, splitLine: theme.split, axisLabel: { color: theme.axisColor, fontSize: 9 } },
+      { type: 'value', name: '只', nameLocation: 'end', nameGap: 8, nameTextStyle: { color: theme.labelColor, fontSize: 11 }, splitLine: theme.split, axisLabel: { color: theme.axisColor, fontSize: 11 } },
       {
         type: 'value',
         name: '温度',
         nameLocation: 'end',
         nameGap: 8,
-        nameTextStyle: { color: theme.labelColor, fontSize: 9 },
+        nameTextStyle: { color: theme.labelColor, fontSize: 11 },
         min: computed.yMin,
         max: computed.yMax,
         interval: 20,
         splitLine: { show: false },
         axisLabel: {
           color: theme.axisColor,
-          fontSize: 9,
+          fontSize: 11,
           formatter: (value: number) => (value > 0 ? `+${value}` : `${value}`),
         },
       },
@@ -1604,40 +1801,114 @@ export const LimitsChart = memo(function LimitsChart({ data }: { data: ChartData
   );
 });
 
+/**
+ * 横向条形图 —— `charts.match` 的语义在真实数据里是「指数涨跌幅」
+ * （如 深证成指 1.59 / 创业板指 1.51 / 科创50 2.84），不是模板示例里的「涨跌家数」。
+ *
+ * 原实现把 x 轴写死 max:100 且 formatter 固定 '{value}%'，
+ * 挂到真实数据上条形几乎看不见（1.59% 在 0~100 的轴上不足 2px）。
+ * 这里按数据形态自适应：
+ *   - 出现负值或小数 → 涨跌幅模式：红涨绿跌、带正负号、坐标轴按数据范围
+ *   - 全为非负整数 → 占比/家数模式：沿用原配色与百分比轴
+ */
 export const MatchChart = memo(function MatchChart({ data }: { data: ChartData }) {
   const theme = useChartTheme();
   const { match } = data;
 
-  const computed = useMemo(() => ({
-    names: [...match.names].reverse(),
-    values: [...match.values].reverse(),
-  }), [match]);
+  const computed = useMemo(() => {
+    const names = match?.names ?? [];
+    const values = match?.values ?? [];
+    if (names.length === 0 || values.length === 0) return null;
 
-  const option = useMemo(() => ({
-    animation: false,
-    tooltip: { trigger: 'axis', ...theme.tooltip },
-    grid: { left: 80, right: 30, top: 10, bottom: 24 },
-    xAxis: { type: 'value', max: 100, splitLine: theme.split, axisLabel: { color: theme.axisColor, fontSize: 10, formatter: '{value}%' } },
-    yAxis: { type: 'category', data: computed.names, ...theme.axis, axisLabel: { color: theme.textColor, fontSize: 10 } },
-    series: [
-      {
-        type: 'bar',
-        data: computed.values.map((v) => ({
-          value: v,
-          itemStyle: { color: v >= 80 ? theme.theme.red : v >= 50 ? theme.theme.yellow : theme.theme.green },
-        })),
-        barWidth: '60%',
-        label: { show: true, position: 'right', color: theme.textColor, fontSize: 10, formatter: '{c}%' },
+    const isChangeMode =
+      values.some((v) => v < 0) || values.some((v) => !Number.isInteger(v));
+
+    const absMax = Math.max(...values.map((v) => Math.abs(v)), 1);
+    // 涨跌幅模式：坐标轴对称，0 轴居中，涨跌对比才直观
+    const axisMax = isChangeMode ? +(absMax * 1.25).toFixed(2) : Math.max(100, absMax);
+
+    return {
+      names: [...names].reverse(),
+      values: [...values].reverse(),
+      isChangeMode,
+      axisMax,
+      axisMin: isChangeMode ? -axisMax : 0,
+    };
+  }, [match]);
+
+  const option = useMemo(() => {
+    if (!computed) return null;
+    const { names, values, isChangeMode, axisMax, axisMin } = computed;
+
+    return {
+      animation: false,
+      tooltip: {
+        trigger: 'axis',
+        ...theme.tooltip,
+        formatter: (params: EChartsAxisParams) => {
+          const item = params[0];
+          const raw = Number(item?.value ?? 0);
+          if (isChangeMode) {
+            return `${item?.name}<br/>涨跌幅：${raw > 0 ? '+' : ''}${raw.toFixed(2)}%`;
+          }
+          return `${item?.name}<br/>${raw}`;
+        },
       },
-    ],
-  }), [theme, computed]);
+      grid: { left: 80, right: 48, top: 10, bottom: 24 },
+      xAxis: {
+        type: 'value',
+        min: axisMin,
+        max: axisMax,
+        splitLine: theme.split,
+        axisLabel: {
+          color: theme.axisColor,
+          fontSize: 10,
+          formatter: isChangeMode ? '{value}%' : '{value}',
+        },
+      },
+      yAxis: { type: 'category', data: names, ...theme.axis, axisLabel: { color: theme.textColor, fontSize: 10 } },
+      series: [
+        {
+          type: 'bar',
+          data: values.map((v) => ({
+            value: v,
+            itemStyle: {
+              // 涨跌幅模式按方向着色；占比模式沿用原来的分档配色
+              color: isChangeMode
+                ? v >= 0
+                  ? theme.theme.red
+                  : theme.theme.green
+                : v >= 80
+                  ? theme.theme.red
+                  : v >= 50
+                    ? theme.theme.yellow
+                    : theme.theme.green,
+            },
+          })),
+          barWidth: '60%',
+          label: {
+            show: true,
+            position: isChangeMode ? (v: unknown) => (Number(v) >= 0 ? 'right' : 'left') : 'right',
+            color: theme.textColor,
+            fontSize: 10,
+            formatter: (p: { value: unknown }) => {
+              const v = Number(p.value);
+              return isChangeMode ? `${v > 0 ? '+' : ''}${v.toFixed(2)}%` : `${v}`;
+            },
+          },
+        },
+      ],
+    };
+  }, [theme, computed]);
+
+  if (!option) return null;
 
   return (
     <ReactECharts
       opts={{ renderer: "canvas" }}
       notMerge={true}
       lazyUpdate={false}
-      style={{ height: 180 }}
+      style={{ height: Math.max(120, (computed?.names.length ?? 0) * 34 + 40) }}
       option={option}
     />
   );
@@ -1676,7 +1947,7 @@ export const LadderChart = memo(function LadderChart({ data }: { data: ChartData
       tooltip: { trigger: 'axis', ...theme.tooltip, formatter: (params: EChartsAxisParams) => { const stockName = stocks?.[params[0].dataIndex ?? -1]; return `${params[0].name}<br/>最高连板：${params[0].value}板${stockName ? `<br/>${stockName}` : ''}`; } },
       grid: { left: 40, right: 20, top: 10, bottom: 24 },
       xAxis: { type: 'category', data: computed.dates, ...theme.axis },
-      yAxis: { type: 'value', name: '板', nameTextStyle: { color: theme.labelColor, fontSize: 9 }, min: 0, max: computed.yMax, splitLine: theme.split, axisLabel: { color: theme.axisColor, fontSize: 9 } },
+      yAxis: { type: 'value', name: '板', nameTextStyle: { color: theme.labelColor, fontSize: 11 }, min: 0, max: computed.yMax, splitLine: theme.split, axisLabel: { color: theme.axisColor, fontSize: 11 } },
       series: [
         {
           type: 'line',
@@ -1910,19 +2181,19 @@ export const IndexChangesChart = memo(function IndexChangesChart({ data, date, i
     <>
       <div className="relative">
         {liveLoading && (
-          <div className="absolute top-1 right-1 z-10 flex items-center gap-1 text-[10px] text-text-muted">
+          <div className="absolute top-1 right-1 z-10 flex items-center gap-1 text-[11px] text-text-muted">
             <span className="inline-block w-2 h-2 rounded-full bg-amber-400 animate-pulse" />
             实时行情加载中
           </div>
         )}
         {!liveLoading && liveIndices && !liveFailed && (
-          <div className="absolute top-1 right-1 z-10 flex items-center gap-1 text-[10px] text-emerald-500">
+          <div className="absolute top-1 right-1 z-10 flex items-center gap-1 text-[11px] text-emerald-500">
             <span className="inline-block w-2 h-2 rounded-full bg-emerald-500" />
             实时行情 · AKShare
           </div>
         )}
         {!liveLoading && liveFailed && indexChanges && (
-          <div className="absolute top-1 right-1 z-10 flex items-center gap-1 text-[10px] text-text-muted">
+          <div className="absolute top-1 right-1 z-10 flex items-center gap-1 text-[11px] text-text-muted">
             <span className="inline-block w-2 h-2 rounded-full bg-gray-400" />
             日报数据
           </div>
@@ -2030,7 +2301,7 @@ export const IndexChangesChart = memo(function IndexChangesChart({ data, date, i
                     <div className="text-[11px] text-gray-400 mb-2 font-medium">最近5个交易日</div>
                     <div className="space-y-1">
                       {/* 表头 */}
-                      <div className="grid grid-cols-7 gap-1 text-[9px] text-gray-500 px-1 pb-1 border-b border-white/5">
+                      <div className="grid grid-cols-7 gap-1 text-[11px] text-gray-500 px-1 pb-1 border-b border-white/5">
                         <span className="text-left">日期</span>
                         <span className="text-right">开盘</span>
                         <span className="text-right">收盘</span>
@@ -2042,7 +2313,7 @@ export const IndexChangesChart = memo(function IndexChangesChart({ data, date, i
                       {indexHistory.map((h, i) => {
                         const chg = h.change_pct ?? 0;
                         return (
-                          <div key={i} className="grid grid-cols-6 gap-1 text-[10px] px-1 py-1 font-mono">
+                          <div key={i} className="grid grid-cols-6 gap-1 text-[11px] px-1 py-1 font-mono">
                             <span className="text-left text-gray-300">{h.date.slice(5)}</span>
                             <span className="text-right text-gray-300">{h.open.toFixed(0)}</span>
                             <span className={`text-right font-medium ${chg >= 0 ? 'text-[#dc2626]' : 'text-[#16a34a]'}`}>{h.close.toFixed(0)}</span>
@@ -2056,7 +2327,7 @@ export const IndexChangesChart = memo(function IndexChangesChart({ data, date, i
                       })}
                       {/* 近5日累计涨跌幅 */}
                       <div className="flex items-center justify-between mt-2 pt-2 border-t border-white/5 px-1">
-                        <span className="text-[10px] text-gray-400">近5日累计涨跌幅</span>
+                        <span className="text-[11px] text-gray-400">近5日累计涨跌幅</span>
                         <span className={`text-[11px] font-mono font-bold ${calc5dChange(indexHistory) >= 0 ? 'text-[#dc2626]' : 'text-[#16a34a]'}`}>
                           {calc5dChange(indexHistory) >= 0 ? '+' : ''}{calc5dChange(indexHistory).toFixed(2)}%
                         </span>
@@ -2067,7 +2338,7 @@ export const IndexChangesChart = memo(function IndexChangesChart({ data, date, i
               </div>
             )}
 
-            <div className="mt-4 pt-3 border-t border-white/5 text-center text-[10px] text-gray-500">
+            <div className="mt-4 pt-3 border-t border-white/5 text-center text-[11px] text-gray-500">
               数据源：东方财富-AKShare
             </div>
           </div>

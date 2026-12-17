@@ -12,6 +12,8 @@
  * 官方文档：https://aifinmarket.wind.com.cn
  */
 
+import { classifyTurnover, describeBreadth, normalizeTeacher } from "./market-labels";
+
 export class WindError extends Error {
   code: string;
   constructor(code: string, message: string) {
@@ -263,7 +265,9 @@ async function fetchIndexSnapshot(
 export interface MarketBreadth {
   date: string;
   indexes: IndexSnapshot[];
-  source: "wind";
+  /** 两市成交额（沪市 + 深市，A+B 合计），亿元；仅 akshare 快照提供，取不到则缺省 */
+  marketTurnoverYi?: number | null;
+  source: "wind" | "akshare";
 }
 
 /**
@@ -328,19 +332,56 @@ export async function fetchTodayMarketSnapshot(): Promise<MarketBreadth | null> 
 }
 
 /**
- * 把盘面快照格式化成注入 LLM 的文本（仅客观数据，不含任何观点/建议）。
+ * 把盘面快照格式化成注入 LLM 的文本（客观数据 + 代码算好的确定性结论）。
+ *
+ * teacher 用于取该人设自己的量能阶梯表，算好档位名后写进文本；
+ * 不传或未知人设时只给原始数字，不给档位（不猜）。
  */
-export function formatMarketSnapshotForPrompt(snap: MarketBreadth): string {
+export function formatMarketSnapshotForPrompt(
+  snap: MarketBreadth,
+  teacher?: string | null,
+): string {
+  const sourceLabel =
+    snap.source === "wind" ? "万得 Wind" : "akshare 免费公开数据源";
+  const tid = normalizeTeacher(teacher ?? undefined);
   const lines: string[] = [];
-  lines.push(`【今日 A 股客观盘面数据 · 交易日 ${snap.date}】（数据来源：万得 Wind）`);
+  lines.push(`【今日 A 股客观盘面数据 · 交易日 ${snap.date}】（数据来源：${sourceLabel}）`);
+  if (typeof snap.marketTurnoverYi === "number" && Number.isFinite(snap.marketTurnoverYi)) {
+    let line = `- 两市成交额（沪市 + 深市，A+B 股合计）：约 ${snap.marketTurnoverYi} 亿元`;
+    if (tid) {
+      const v = classifyTurnover(snap.marketTurnoverYi, tid);
+      line += `（折合 ${v.wanYi.toFixed(2)} 万亿）`;
+      if (v.label) {
+        const range =
+          v.lowerWanYi === null
+            ? `低于 ${v.upperWanYi} 万亿`
+            : v.upperWanYi === null
+              ? `不低于 ${v.lowerWanYi} 万亿`
+              : `${v.lowerWanYi}–${v.upperWanYi} 万亿`;
+        line += `；量能档位：${range}，属「${v.label}」档`;
+      } else {
+        line += `；量能档位：位于 ${v.lowerWanYi}–${v.upperWanYi} 万亿之间，分档表未设档（不得自行命名）`;
+      }
+    }
+    lines.push(line);
+  }
   for (const ix of snap.indexes) {
     const parts: string[] = [];
     parts.push(`${ix.name} ${ix.price} 点（${Number(ix.changePct) >= 0 ? "+" : ""}${ix.changePct}%）`);
     if (ix.turnoverYi !== null) parts.push(`成交额约 ${ix.turnoverYi} 亿元`);
-    if (ix.advance !== undefined)
+    if (ix.advance !== undefined) {
       parts.push(`成分股：上涨 ${ix.advance} / 下跌 ${ix.decline ?? "-"} / 平盘 ${ix.flat ?? "-"}`);
+      if (typeof ix.decline === "number") {
+        const b = describeBreadth(ix.advance, ix.decline);
+        parts.push(
+          b.diff === 0 ? b.direction : `${b.direction}（多/少一方多 ${b.diff} 家）`,
+        );
+      }
+    }
     lines.push(`- ${parts.join("，")}`);
   }
-  lines.push("（注：以上为客观行情数据；成交额为指数成分口径，仅供参考。）");
+  lines.push(
+    "（注：以上为客观行情数据；单个指数后的成交额为指数成分口径，两市成交额为全市场合计口径。量能档位、涨跌方向已由数据层按固定规则算好，回答时逐字引用，不要自行换算或改判。）",
+  );
   return lines.join("\n");
 }

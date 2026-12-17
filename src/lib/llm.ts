@@ -4,8 +4,8 @@
  * 本模块是对原 coze-coding-dev-sdk 的无侵入替换，保持相同的调用签名
  * （Config / HeaderUtils / LLMClient.stream），业务路由只需改一行 import。
  *
- * 通过环境变量配置任意 OpenAI 兼容服务（OpenAI / DeepSeek / 豆包 Ark /
- * 通义 / 本地 Ollama 等）：
+ * 配置方式（页面「设置」优先，环境变量回退，见 src/lib/llm-config.ts）：
+ *   页面设置        看板右上角齿轮 → 填写 Base URL / API Key / 模型名，存本机 data/llm-config.json
  *   LLM_BASE_URL     例：https://api.deepseek.com/v1
  *   LLM_API_KEY      服务密钥
  *   LLM_MODEL        模型名（优先级高于调用处传入的 model）
@@ -16,10 +16,12 @@
  * 仅限服务端使用，禁止在客户端组件中导入。
  */
 
+import { readLlmSettings } from '@/lib/llm-config';
+
 export class LLMNotConfiguredError extends Error {
   constructor() {
     super(
-      'LLM 未配置：请在项目根目录 .env.local 中设置 LLM_BASE_URL、LLM_API_KEY、LLM_MODEL（任意 OpenAI 兼容接口），然后重启服务。'
+      'LLM 未配置：请打开页面右上角「设置」填写 AI 模型接口（Base URL / API Key / 模型名），或在项目根目录 .env.local 中设置 LLM_BASE_URL、LLM_API_KEY、LLM_MODEL 后重启服务。'
     );
     this.name = 'LLMNotConfiguredError';
   }
@@ -40,7 +42,7 @@ export interface StreamOptions {
   signal?: AbortSignal;
 }
 
-/** 兼容占位：原 SDK 的 Config 从平台环境读取配置，此处改为读 env */
+/** 兼容占位：原 SDK 的 Config 从平台环境读取配置，此处改为读页面设置（优先）与环境变量（回退） */
 export class Config {
   readonly baseUrl: string;
   readonly apiKey: string;
@@ -49,10 +51,16 @@ export class Config {
   readonly reviewModel: string;
 
   constructor() {
-    this.baseUrl = (process.env.LLM_BASE_URL || '').replace(/\/+$/, '');
-    this.apiKey = process.env.LLM_API_KEY || '';
-    this.model = process.env.LLM_MODEL || '';
-    this.reviewModel = process.env.LLM_REVIEW_MODEL || this.model;
+    // 清单表 1 第 7 项：页面「设置」里填的连接优先，环境变量作为回退。
+    // 每次实例化都读一次本地文件，因此页面保存后立即生效、无需重启服务。
+    // 只有存在页面保存的密钥时才视为「页面配置生效」，避免页面与环境的字段混用；
+    // 页面配置生效时审查模型不再回退到环境变量，防止跨服务商的模型名串台。
+    const stored = readLlmSettings();
+    const page = stored?.apiKey ? stored : null;
+    this.baseUrl = (page?.baseUrl || process.env.LLM_BASE_URL || '').replace(/\/+$/, '');
+    this.apiKey = page?.apiKey || process.env.LLM_API_KEY || '';
+    this.model = page?.model || process.env.LLM_MODEL || '';
+    this.reviewModel = page ? page.reviewModel || this.model : process.env.LLM_REVIEW_MODEL || this.model;
   }
 
   get configured(): boolean {
@@ -88,13 +96,13 @@ export class LLMClient {
   /**
    * 派生一个固定使用指定模型的客户端。
    * 典型用法：审查环节 `client.withModel(config.reviewModel)`。
-   * baseUrl / apiKey 仍来自 env，缺失时照样抛 LLMNotConfiguredError。
+   * baseUrl / apiKey 仍沿用同一个 Config（页面设置优先、环境变量回退），缺失时照样抛 LLMNotConfiguredError。
    */
   withModel(model: string): LLMClient {
     return new LLMClient(this.config, undefined, model);
   }
 
-  /** 模型解析优先级：显式覆盖 > env LLM_MODEL > 调用处传入 */
+  /** 模型解析优先级：显式覆盖 > Config.model（页面设置/env）> 调用处传入 */
   private resolveModel(options: StreamOptions): string {
     return this.modelOverride || this.config.model || options.model || '';
   }
@@ -109,7 +117,7 @@ export class LLMClient {
 
   /**
    * 非流式对话。用于「生成初稿 → 审查 → 输出终稿」这类需要拿到完整文本再处理的场景。
-   * 与 stream() 共用同一套 env 配置与错误语义。
+   * 与 stream() 共用同一套 Config 与错误语义。
    */
   async complete(messages: Message[], options: StreamOptions = {}): Promise<string> {
     this.assertConfigured();

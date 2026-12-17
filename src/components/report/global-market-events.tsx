@@ -127,27 +127,45 @@ export default function GlobalMarketEvents({ globalEvents }: Props) {
     }, 500);
   }, []);
 
-  // 分类标签颜色
+  /**
+   * 分类标签配色。
+   *
+   * 之前这里给 16 个分类各配一种颜色（红紫蓝靛青绿橙玫青紫翠绿灰…），
+   * 列表变成彩虹糖，且与 DESIGN.md 的分类 Badge 表冲突。
+   * 现在收敛到 5 种，与 DESIGN.md「分类 Badge 配色」一致：
+   * 宏观 / 政策 / 财报 / 行业 / 其他（灰）。
+   */
+  const CATEGORY_GROUP: Record<string, 'macro' | 'policy' | 'earnings' | 'industry'> = {
+    宏观: 'macro',
+    央行: 'macro',
+    资金: 'macro',
+    汇率: 'macro',
+    商品: 'macro',
+    政策: 'policy',
+    地缘: 'policy',
+    经贸: 'policy',
+    美股: 'earnings',
+    欧洲: 'earnings',
+    亚太: 'earnings',
+    中概: 'earnings',
+    产业: 'industry',
+    科技: 'industry',
+    避雷: 'industry',
+  };
+
   const getCategoryColor = (category: string) => {
-    const colorMap: Record<string, string> = {
-      '央行': 'bg-red-100 text-red-700 dark:bg-red-950/40 dark:text-red-300',
-      '政策': 'bg-purple-100 text-purple-700 dark:bg-purple-950/40 dark:text-purple-300',
-      '宏观': 'bg-blue-100 text-blue-700 dark:bg-blue-950/40 dark:text-blue-300',
-      '美股': 'bg-indigo-100 text-indigo-700 dark:bg-indigo-950/40 dark:text-indigo-300',
-      '欧洲': 'bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300',
-      '亚太': 'bg-teal-100 text-teal-700 dark:bg-teal-950/40 dark:text-teal-300',
-      '汇率': 'bg-amber-100 text-amber-700 dark:bg-amber-950/40 dark:text-amber-300',
-      '商品': 'bg-orange-100 text-orange-700 dark:bg-orange-950/40 dark:text-orange-300',
-      '地缘': 'bg-rose-100 text-rose-700 dark:bg-rose-950/40 dark:text-rose-300',
-      '科技': 'bg-cyan-100 text-cyan-700 dark:bg-cyan-950/40 dark:text-cyan-300',
-      '中概': 'bg-violet-100 text-violet-700 dark:bg-violet-950/40 dark:text-violet-300',
-      '经贸': 'bg-emerald-100 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300',
-      '资金': 'bg-lime-100 text-lime-700 dark:bg-lime-950/40 dark:text-lime-300',
-      '产业': 'bg-green-100 text-green-700 dark:bg-green-950/40 dark:text-green-300',
-      '避雷': 'bg-red-100 text-red-600 dark:bg-red-950/40 dark:text-red-400',
-      '资讯': 'bg-gray-100 text-gray-600 dark:bg-gray-800 dark:text-gray-400',
-    };
-    return colorMap[category] || colorMap['资讯'];
+    switch (CATEGORY_GROUP[category]) {
+      case 'macro':
+        return 'bg-primary/10 text-primary dark:bg-primary/20 dark:text-primary';
+      case 'policy':
+        return 'bg-[#EDE9FE] text-[#6D28D9] dark:bg-[#2E1065] dark:text-[#C4B5FD]';
+      case 'earnings':
+        return 'bg-[#FFEDD5] text-[#C2410C] dark:bg-[#431407] dark:text-[#FDBA74]';
+      case 'industry':
+        return 'bg-[#DCFCE7] text-[#15803D] dark:bg-[#052E16] dark:text-[#86EFAC]';
+      default:
+        return 'bg-muted text-text-caption';
+    }
   };
 
   // 渲染关注度（SVG 火焰，1-5 火，对应关注度 0-100）
@@ -232,7 +250,7 @@ export default function GlobalMarketEvents({ globalEvents }: Props) {
             <span className="w-1 h-1 rounded-full bg-[#0066cc] dark:bg-[#2997ff]" />
             最新动态 · 财联社
           </div>
-          <span className="text-[10px] text-[#86868b] dark:text-[#71717A] font-normal">
+          <span className="text-[11px] text-[#86868b] dark:text-[#71717A] font-normal">
             {isSearchMode ? `搜索 ${searchResults?.length ?? 0} 条` : '实时更新'}
           </span>
         </div>
@@ -288,7 +306,7 @@ export default function GlobalMarketEvents({ globalEvents }: Props) {
         ) : isSearchMode ? (
           searchResults && searchResults.length > 0 ? (
             <div className="space-y-0.5">
-              <div className="grid grid-cols-[60px_1fr_80px] gap-2 text-[10px] text-[#86868b] dark:text-[#71717A] pb-1 border-b border-[#f0f0f0] dark:border-[#27272A]">
+              <div className="grid grid-cols-[60px_1fr_80px] gap-2 text-[11px] text-[#86868b] dark:text-[#71717A] pb-1 border-b border-[#f0f0f0] dark:border-[#27272A]">
                 <span>分类</span>
                 <span>搜索结果</span>
                 <span className="text-right">时间</span>
@@ -303,14 +321,14 @@ export default function GlobalMarketEvents({ globalEvents }: Props) {
                            hover:bg-[#fafafa] dark:hover:bg-[#1d1d1f] transition-colors cursor-pointer group"
                   title={item.title}
                 >
-                  <span className={`inline-flex justify-center items-center text-[10px] px-1.5 py-0.5 rounded ${getCategoryColor(item.category)}`}>
+                  <span className={`inline-flex justify-center items-center text-[11px] px-1.5 py-0.5 rounded ${getCategoryColor(item.category)}`}>
                     {item.category}
                   </span>
                   <span className="text-xs text-[#1d1d1f] dark:text-[#f5f5f7] leading-tight
                                  group-hover:text-[#0066cc] dark:group-hover:text-[#2997ff] transition-colors">
                     {truncateTitle(item.title, 36)}
                   </span>
-                  <span className="text-[10px] text-[#86868b] dark:text-[#71717A] text-right pt-0.5">
+                  <span className="text-[11px] text-[#86868b] dark:text-[#71717A] text-right pt-0.5">
                     {item.pub_time?.slice(11, 16) || ''}
                   </span>
                 </a>
@@ -330,7 +348,7 @@ export default function GlobalMarketEvents({ globalEvents }: Props) {
         ) : hotspots && hotspots.length > 0 ? (
           <div className="space-y-0.5">
             {/* 表头 */}
-            <div className="grid grid-cols-[60px_1fr_80px] gap-2 text-[10px] text-[#86868b] dark:text-[#71717A] pb-1 border-b border-[#f0f0f0] dark:border-[#27272A]">
+            <div className="grid grid-cols-[60px_1fr_80px] gap-2 text-[11px] text-[#86868b] dark:text-[#71717A] pb-1 border-b border-[#f0f0f0] dark:border-[#27272A]">
               <span>分类</span>
               <span>事件</span>
               <span className="text-right">关注度</span>
@@ -348,7 +366,7 @@ export default function GlobalMarketEvents({ globalEvents }: Props) {
                 title={item.title}
               >
                 {/* 分类标签 */}
-                <span className={`inline-flex justify-center items-center text-[10px] px-1.5 py-0.5 rounded ${getCategoryColor(item.category)}`}>
+                <span className={`inline-flex justify-center items-center text-[11px] px-1.5 py-0.5 rounded ${getCategoryColor(item.category)}`}>
                   {item.category}
                 </span>
 
@@ -378,7 +396,7 @@ export default function GlobalMarketEvents({ globalEvents }: Props) {
                     rel="noopener noreferrer"
                     className="block truncate text-[#1d1d1f] dark:text-[#f5f5f7] hover:text-[#0066cc] dark:hover:text-[#2997ff] transition-colors"
                   >
-                    <span className="text-[10px] text-[#86868b] dark:text-[#a1a1a6] mr-1">
+                    <span className="text-[11px] text-[#86868b] dark:text-[#a1a1a6] mr-1">
                       {item.source}
                     </span>
                     {item.title}

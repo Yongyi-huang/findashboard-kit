@@ -4,9 +4,6 @@ import { loadPersonaFile } from "@/lib/teacher-skills";
 
 export const runtime = "nodejs";
 
-const config = new Config();
-const client = new LLMClient(config);
-
 /** 两位辩手的立场提示词在各自人设目录的 prompts/ 下 */
 const DEBATERS = [
   {
@@ -34,6 +31,9 @@ function buildMarketContext(marketData: string): string {
 
 export async function POST(req: NextRequest) {
   try {
+    // 每次请求重新实例化：页面「设置」里改了连接后立即生效，不会沿用启动时的旧配置
+    const config = new Config();
+    const client = new LLMClient(config);
     const { question, marketData } = await req.json();
 
     if (!question || typeof question !== "string") {

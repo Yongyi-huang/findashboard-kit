@@ -53,7 +53,7 @@ export function LimitUpTable({ marketData }: LimitUpTableProps) {
       {/* 折叠按钮 */}
       <button
         onClick={() => setIsExpanded(!isExpanded)}
-        className="w-full text-sm text-primary hover:text-primary transition-colors flex items-center justify-center gap-1 py-2 border border-primary/20 rounded-lg hover:bg-primary/20/30 mb-4"
+        className="w-full text-sm text-primary hover:text-primary transition-colors flex items-center justify-center gap-1 py-2 border border-primary/20 rounded-lg hover:bg-primary/10 mb-4"
       >
         {isExpanded ? '收起涨停表' : '展开涨停表'}
         <svg className={`w-4 h-4 transition-transform ${isExpanded ? 'rotate-180' : ''}`} fill="none" stroke="currentColor" viewBox="0 0 24 24">

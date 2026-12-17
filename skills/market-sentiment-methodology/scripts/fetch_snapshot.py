@@ -35,6 +35,12 @@ import time
 from datetime import datetime, timedelta
 from typing import Any, Callable
 
+# 仓库根目录（本文件在 skills/market-sentiment-methodology/scripts/ 下，往上三层）
+# 用于定位 data/intraday/ 这类与页面共享的数据目录。
+PROJECT_ROOT = os.path.abspath(
+    os.path.join(os.path.dirname(__file__), "..", "..", "..")
+)
+
 # ------------------------------------------------------------------
 # 接口清单：字段 → akshare 接口。--probe 会逐个检查可用性。
 # ------------------------------------------------------------------
@@ -306,15 +312,35 @@ def fetch_index(ak: Any, symbol: str) -> dict | None:
 
 
 def fetch_market_fund_flow(ak: Any) -> dict | None:
-    """大盘主力资金净流入。列名待实机确认。"""
+    """大盘主力资金净流入。
+
+    接口一次返回多日序列，这里同时给出「当日值」与「最近 N 日历史」：
+    - mainNetInflow / date 供 score.py 沿用原有口径；
+    - history 供 build_report.py 生成 charts.funds 柱状图（dates/values）。
+    只取当日值会丢掉序列，图表永远是空的。
+    """
     rows = to_records(ak.stock_fund_flow_market_em())
     if not rows:
         return None
-    row = rows[-1]
-    value = as_float(pick(row, "主力净流入-净额", "主力净流入", "净额"))
-    if value is None:
+
+    history: list[dict] = []
+    for row in rows[-10:]:
+        value = as_float(pick(row, "主力净流入-净额", "主力净流入", "净额"))
+        if value is None:
+            continue
+        history.append({
+            "date": str(pick(row, "日期", "date")),
+            "value": round(value / 1e8, 2),
+        })
+    if not history:
         return None
-    return {"mainNetInflow": round(value / 1e8, 2), "date": str(pick(row, "日期", "date"))}
+
+    latest = history[-1]
+    return {
+        "mainNetInflow": latest["value"],
+        "date": latest["date"],
+        "history": history,
+    }
 
 
 def fetch_sectors(ak: Any, sector_limit_up: dict[str, int]) -> list[dict] | None:
@@ -370,6 +396,107 @@ def is_rate_limited(exc: Exception) -> bool:
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 LIMIT_CACHE_PATH = os.path.join(ROOT, "data", "limit-cache.json")
+
+
+def load_intraday_samples(date: str) -> dict | None:
+    """读取盘中板块分时采样，转成 charts.intradaySectors + charts.sectorFunds。
+
+    采样文件由 scripts/fetch_intraday_sectors.py 每次运行追加一个时刻：
+        data/intraday/YYYY-MM-DD.json
+        {"date": "...", "samples": [{"time": "10:30", "sectors": [...], "funds": [...]}]}
+
+    返回 {"times", "sectors", "sectorFunds"}。sectorFunds 取最新一个带 funds
+    的时刻的全量行业净流入，按金额拆出流入/流出 TOP8；没有净流入字段时为
+    None，页面回退到 funds 多日图。文件缺失或格式非法一律返回 None ——
+    页面展示空态，绝不用编造数字把图填满。
+    """
+    path = os.path.join(PROJECT_ROOT, "data", "intraday", f"{date}.json")
+    if not os.path.exists(path):
+        return None
+    try:
+        with open(path, "r", encoding="utf-8") as f:
+            payload = json.load(f)
+    except (OSError, ValueError):
+        return None
+
+    samples = payload.get("samples") if isinstance(payload, dict) else None
+    if not isinstance(samples, list) or not samples:
+        return None
+
+    def count(value: Any) -> int:
+        try:
+            return int(value or 0)
+        except (TypeError, ValueError):
+            return 0
+
+    times: list[str] = []
+    sectors: list[dict] = []
+    for sample in samples:
+        if not isinstance(sample, dict):
+            continue
+        time_label = str(sample.get("time") or "")
+        if not time_label or time_label in times:
+            continue
+        times.append(time_label)
+        for item in sample.get("sectors") or []:
+            if not isinstance(item, dict):
+                continue
+            name = item.get("name")
+            change = as_float(item.get("change"))
+            if not name or change is None:
+                continue
+            sectors.append({
+                "name": str(name),
+                "time": time_label,
+                "change": round(change, 2),
+                "upCount": count(item.get("upCount")),
+                "downCount": count(item.get("downCount")),
+            })
+
+    # 行业资金流横截面：取最新一个带 funds 的采样时刻，全量行业净流入。
+    latest_sample: dict | None = None
+    latest_time = ""
+    for sample in samples:
+        if not isinstance(sample, dict):
+            continue
+        raw_funds = sample.get("funds")
+        if not isinstance(raw_funds, list) or not raw_funds:
+            continue
+        time_label = str(sample.get("time") or "")
+        if time_label >= latest_time:
+            latest_time, latest_sample = time_label, sample
+
+    sector_funds: dict | None = None
+    if latest_sample is not None:
+        rows: list[dict] = []
+        for item in latest_sample.get("funds") or []:
+            if not isinstance(item, dict):
+                continue
+            name = item.get("name")
+            amount = as_float(item.get("amount"))
+            if not name or amount is None:
+                continue
+            rows.append({
+                "name": str(name),
+                "amount": round(amount, 2),
+                "change": round(as_float(item.get("change")) or 0.0, 2),
+            })
+        if rows:
+            inflow = sorted((r for r in rows if r["amount"] > 0),
+                            key=lambda r: r["amount"], reverse=True)[:8]
+            outflow = sorted((r for r in rows if r["amount"] < 0),
+                             key=lambda r: r["amount"])[:8]
+            if inflow or outflow:
+                sector_funds = {
+                    "inflow": inflow,
+                    "outflow": outflow,
+                    "total": round(sum(r["amount"] for r in rows), 2),
+                    "source": f"{latest_sample.get('source') or '板块行情快照'} · {latest_time} 行业净流入",
+                }
+
+    if not times or not sectors:
+        return None
+    return {"times": times, "sectors": sectors, "sectorFunds": sector_funds}
 
 
 def load_limit_cache() -> dict[str, dict]:
@@ -658,12 +785,15 @@ def build_snapshot(ak: Any, date: str, history: dict | None) -> tuple[dict, list
         "volume": {"turnover": turnover},
         "funds": {
             "mainNetInflow": (market_flow or {}).get("mainNetInflow"),
+            "date": (market_flow or {}).get("date"),
+            "history": (market_flow or {}).get("history") or [],
             "northNetInflow": None,
         },
         "indices": indices,
         "sectors": sectors or [],
         "ladder": (limit_up or {}).get("ladder", []),
         "history": history or {},
+        "intradaySectors": load_intraday_samples(date_str(date)),
     }
 
     # 今天的结构写进缓存，次日就能算晋级率与持续天数

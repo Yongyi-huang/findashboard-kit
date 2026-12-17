@@ -234,7 +234,7 @@ export function IndustryChainQA({
       } else if (line.startsWith("## ")) {
         flushList(idx);
         elements.push(
-          <h2 key={idx} className="text-[14px] font-semibold text-text-primary mt-4 mb-2">
+          <h2 key={idx} className="text-[13px] font-semibold text-text-primary mt-4 mb-2">
             {renderInline(line.slice(3))}
           </h2>,
         );
@@ -287,10 +287,10 @@ export function IndustryChainQA({
           >
             {/* 标题 */}
             <div className="px-5 py-4 border-b border-border flex items-center justify-between flex-shrink-0">
-              <div className="text-[14px] text-text-primary font-semibold flex items-center gap-2">
-                <span className="text-[16px]">🧠</span>
+              <div className="text-[13px] text-text-primary font-semibold flex items-center gap-2">
+                <span className="text-[15px]">🧠</span>
                 产业链智能问答
-                <span className="text-[10px] text-text-muted font-normal">
+                <span className="text-[11px] text-text-muted font-normal">
                   基于六维分析框架
                 </span>
               </div>
@@ -298,7 +298,7 @@ export function IndustryChainQA({
                 {thinking && (
                   <button
                     onClick={() => setShowThinking((s) => !s)}
-                    className="px-2.5 py-1 text-[10px] text-text-muted hover:text-text-secondary hover:bg-surface-secondary rounded-full transition-colors"
+                    className="px-2.5 py-1 text-[11px] text-text-muted hover:text-text-secondary hover:bg-surface-secondary rounded-full transition-colors"
                   >
                     {showThinking ? "隐藏思考" : "查看思考"}
                   </button>
@@ -387,7 +387,7 @@ export function IndustryChainQA({
               {/* 思考过程 */}
               {showThinking && thinking && (
                 <div className="mb-4 p-3 bg-surface-secondary rounded-lg border border-dashed border-border">
-                  <div className="text-[10px] text-text-muted mb-1.5 flex items-center gap-1">
+                  <div className="text-[11px] text-text-muted mb-1.5 flex items-center gap-1">
                     <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                       <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9.663 17h4.673M12 3v1m6.364 1.636l-.707.707M21 12h-1M4 12H3m3.343-5.657l-.707-.707m2.828 9.9a5 5 0 117.072 0l-.548.547A3.374 3.374 0 0014 18.469V19a2 2 0 11-4 0v-.531c0-.895-.356-1.754-.988-2.386l-.548-.547z" />
                     </svg>
@@ -427,7 +427,7 @@ export function IndustryChainQA({
 
               {/* 数据来源 */}
               {answer && !isLoading && (
-                <div className="mt-3 text-[10px] text-text-muted flex items-center gap-1">
+                <div className="mt-3 text-[11px] text-text-muted flex items-center gap-1">
                   <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                     <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
                   </svg>

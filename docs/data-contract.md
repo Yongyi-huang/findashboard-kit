@@ -143,11 +143,18 @@ Python 侧镜像实现在 `skills/market-sentiment-methodology/scripts/score.py`
 | `volumePrice` | `dates[]`, `prices[]`, `volumes[]`, `upDownDiff[]?` | 量价 |
 | `intraday` | `times[]`, `prices[]`, `prevClose` | 分时 |
 | `sectors` | `names[]`, `changes[]` | 板块涨跌 |
-| `funds` | `dates[]`, `values[]` | 资金流 |
+| `funds` | `dates[]`, `values[]` | 大盘主力净流入多日序列（无 `sectorFunds` 时的回退图） |
 | `limits` | `dates[]`, `up[]`, `down[]`, `temps[]` | 涨停跌停 + 温度 |
 | `match` | `names[]`, `values[]` | 指数涨跌对比 |
+| `sectorFunds` | `inflow[{name,amount,change}]`, `outflow[...]`, `total`, `source` | 今日行业资金净流入横截面 |
 
-扩展图表（可选）：`sectorFlowTrend`、`limitVsFund`、`indexVolumes`、`ladderHistory`、`intradaySectors`、`sectorDistribution`。
+扩展图表（可选）：`sectorFlowTrend`、`limitVsFund`、`indexVolumes`、`ladderHistory`、`intradaySectors`、`sectorDistribution`、`sectorFunds`。
+
+`sectorFunds` 与 `intradaySectors` 同源于 `data/intraday/YYYY-MM-DD.json`，由
+`scripts/fetch_intraday_sectors.py` 盘中采样累积，`fetch_snapshot.load_intraday_samples()`
+取最新时刻的全量行业净流入生成。`amount` 是数据源接口原值，**单位不写死**
+（同花顺行业一览与东财口径不同，页面只标「净流入」不标「亿」）。无该字段时
+`FundsChart` 回退到 `funds` 多日柱状图，不编造数据。
 
 ---
 

@@ -63,10 +63,11 @@ def search_cls_news(keyword: str, limit: int = 20) -> list[dict]:
     :return: 新闻列表
     """
     try:
-        df = ak.stock_info_global_cls(symbol='全部')
+        # akshare 1.20.41+ 已将 stock_info_global_cls 更名为 stock_news_global_cls
+        df = ak.stock_news_global_cls(symbol='全部')
     except Exception as e:
         print(f"[ERROR] 拉取财联社电报失败: {e}", file=sys.stderr)
-        return []
+        raise RuntimeError(f"拉取财联社电报失败: {e}") from e
 
     if df.empty:
         return []
@@ -125,7 +126,17 @@ def main():
         }, ensure_ascii=False))
         return
 
-    results = search_cls_news(keyword, limit)
+    try:
+        results = search_cls_news(keyword, limit)
+    except Exception as e:
+        # 数据源失败时不要伪装成「搜索成功但 0 条」，让调用方能看到真实原因
+        print(json.dumps({
+            'success': False,
+            'error': str(e),
+            'keyword': keyword,
+            'data': [],
+        }, ensure_ascii=False, indent=2))
+        return
 
     output = {
         'success': True,

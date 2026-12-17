@@ -94,6 +94,15 @@ trap 'rm -rf "$TMP_DIR"' EXIT
 SNAP="$TMP_DIR/snapshot.json"
 SCORE="$TMP_DIR/score.json"
 
+# ---- 0. 盘中异动板块分时采样 ----
+# 每次运行追加一个时刻；盘中多点运行自然累积成分时序列。
+# 采样失败（多为行情源限流）不阻断主链路，该图会保持空态。
+echo ""
+echo "[0/4] 盘中异动板块分时采样..."
+if ! "$PY" "$SCRIPT_DIR/fetch_intraday_sectors.py" --date "$RAW_DATE"; then
+    echo "警告：本次采样失败，日报将不展示盘中异动板块（不填假数据）。" >&2
+fi
+
 # ---- 1. 取数 ----
 echo ""
 echo "[1/4] 取数（akshare）..."

@@ -2,29 +2,84 @@ import { Pool, type QueryResult, type QueryResultRow } from 'pg';
 import fs from 'fs';
 import path from 'path';
 
-// 数据库连接配置
-const dbConfig = {
-  host: process.env.DB_HOST || 'localhost',
-  port: parseInt(process.env.DB_PORT || '5432'),
-  database: process.env.DB_NAME || 'market_data',
-  user: process.env.DB_USER || 'postgres',
-  password: process.env.DB_PASSWORD || 'postgres',
-  max: 20,
-  idleTimeoutMillis: 30000,
-  connectionTimeoutMillis: 2000,
-};
+/**
+ * 数据库连接配置
+ *
+ * 优先使用 DATABASE_URL（云厂商与容器环境的标准形式）；
+ * 未提供时退回离散的 DB_* 变量，供本地自建库使用。
+ */
+const dbConfig = process.env.DATABASE_URL
+  ? {
+      connectionString: process.env.DATABASE_URL,
+      max: 20,
+      idleTimeoutMillis: 30000,
+      connectionTimeoutMillis: 2000,
+    }
+  : {
+      host: process.env.DB_HOST || 'localhost',
+      port: parseInt(process.env.DB_PORT || '5432'),
+      database: process.env.DB_NAME || 'market_data',
+      user: process.env.DB_USER || 'postgres',
+      password: process.env.DB_PASSWORD || 'postgres',
+      max: 20,
+      idleTimeoutMillis: 30000,
+      connectionTimeoutMillis: 2000,
+    };
 
-// 创建数据库连接池（延迟初始化）
+/**
+ * 是否显式配置了数据库。
+ *
+ * 纯文件模式（模板默认形态）下没有任何 DB 环境变量，此时绝不能建池 —— 否则
+ * 每次读报表都要先付一次 2s 连接超时，并以 AggregateError 污染日志，功能却一样要走文件降级。
+ */
+export function isDatabaseConfigured(): boolean {
+  return Boolean(process.env.DATABASE_URL || process.env.DB_HOST);
+}
+
+/** 连不上时进入冷却，避免每个请求都重试、每次都卡满连接超时 */
+const COOLDOWN_MS = 60_000;
+let cooldownUntil = 0;
 let pool: Pool | null = null;
 
+/** pg 的 AggregateError 默认打印整串堆栈，这里提炼成一行可读原因 */
+function describeError(error: unknown): string {
+  if (error instanceof AggregateError) {
+    const reasons = error.errors
+      .map((item) => (item instanceof Error ? item.message : String(item)))
+      .filter(Boolean);
+    return reasons.length > 0 ? reasons.join('; ') : error.message;
+  }
+  return error instanceof Error ? error.message : String(error);
+}
+
+/** 标记数据库不可用：丢弃连接池并进入冷却窗口 */
+export function markDatabaseUnavailable(error: unknown): void {
+  cooldownUntil = Date.now() + COOLDOWN_MS;
+  const pending = pool;
+  pool = null;
+  if (pending) {
+    void pending.end().catch(() => {});
+  }
+  console.warn(
+    `[db] 数据库不可用，${COOLDOWN_MS / 1000}s 内降级为文件读取。原因：${describeError(error)}`
+  );
+}
+
 export function getPool(): Pool | null {
-  if (!pool) {
-    try {
-      pool = new Pool(dbConfig);
-    } catch (error) {
-      console.error('Failed to create database pool:', error);
-      return null;
-    }
+  if (!isDatabaseConfigured()) return null;
+  if (pool) return pool;
+  if (Date.now() < cooldownUntil) return null;
+
+  try {
+    const created = new Pool(dbConfig);
+    // 空闲连接被服务端断开时会抛 error 事件；不监听会变成 uncaughtException 直接把进程带走
+    created.on('error', (error) => {
+      markDatabaseUnavailable(error);
+    });
+    pool = created;
+  } catch (error) {
+    markDatabaseUnavailable(error);
+    return null;
   }
   return pool;
 }
@@ -86,7 +141,7 @@ export async function getLatestMarketData(): Promise<MarketDataRecord | null> {
         return result.rows[0];
       }
     } catch (error) {
-      console.error('Error fetching from database, falling back to file:', error);
+      markDatabaseUnavailable(error);
     }
   }
   
@@ -127,15 +182,8 @@ function getLatestMarketDataFromFile(): MarketDataRecord | null {
       };
     }
     
-    // 尝试读取 akshare 数据
-    const aksharePath = path.join(process.cwd(), 'public/market-data/latest.json');
-    if (fs.existsSync(aksharePath)) {
-      const content = fs.readFileSync(aksharePath, 'utf-8');
-      const data = JSON.parse(content);
-      // akshare 数据是 K 线数据，需要转换
-      return null;
-    }
-    
+    // akshare 落盘的是 K 线数据，字段与 MarketDataRecord 不同，需要单独转换；
+    // 未实现转换前直接返回 null，不再做无意义的读盘。
     return null;
   } catch (error) {
     console.error('Error reading market data from file:', error);

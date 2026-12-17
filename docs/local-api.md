@@ -316,9 +316,15 @@ CREATE DATABASE market_data;
 
 全部走 `src/lib/llm.ts`，任意 OpenAI 兼容接口。
 
-### 配置
+### 配置（两种方式，页面设置优先）
 
-复制 `.env.example` 为 `.env.local`：
+**方式一（推荐）：页面「设置」面板。** 看板右上角齿轮图标 → 填 Base URL / API Key / 模型名 → 保存。
+配置写到本机 `data/llm-config.json`（已被 `.gitignore` 排除，不进公开仓库），
+`Config` 每次实例化都读它，**保存后立即生效、无需重启**，也不改动 `.env.local`。
+面板里可读到当前来源（页面设置 / 环境变量）、掩码后的密钥，并可「测试连接」或「清除配置」。
+接口：`GET/POST/DELETE /api/settings/llm` 查状态 / 保存 / 清除（密钥只回掩码），`PUT` 测试连通性。
+
+**方式二：环境变量。** 复制 `.env.example` 为 `.env.local`：
 
 ```bash
 LLM_BASE_URL=https://api.deepseek.com/v1
@@ -329,14 +335,19 @@ AI_CHAT_REVIEW=1                 # 三重审查开关，设 0 关闭
 REVIEW_SKILL_DEEP=1              # 加载完整审查规则库（+60KB 上下文，可选）
 ```
 
-**未配置时**：`HTTP 200` + SSE 流内 `{"type":"error","error":"生成失败，请稍后重试"}`。
+改环境变量需重启服务才生效；页面一旦保存过配置，就以页面配置为准（清除后回退到环境变量）。
+
+免费方案见 `.env.example`：智谱 GLM Flash（`https://open.bigmodel.cn/api/paas/v4`，模型 `glm-4-flash-250414`，永久免费、国内直连）；付费备选 DeepSeek。任意 OpenAI 兼容接口均可。
+
+**未配置时**：`HTTP 200` + SSE 流内直接返回可操作的引导文案，不再先抓盘面行情（不干等十几秒）。
 **注意 HTTP 状态仍是 200**，失败只在 SSE 事件里。实测：
 
 ```
-data: {"type":"status","stage":"draft"}
-data: {"type":"error","error":"生成失败，请稍后重试"}
+data: {"type":"error","error":"AI 连接未配置：请点击页面右上角齿轮「设置」填写 Base URL、API Key 和模型名后再试"}
 data: [DONE]
 ```
+
+其他错误（上游限流、网络超时等）仍统一为 `{"type":"error","error":"生成失败，请稍后重试"}`。
 
 路由捕获了 `LLMNotConfiguredError`，前端按 SSE 事件判断成败。
 
@@ -528,7 +539,7 @@ JSON 和 `1:31;2:12` 两种写法；缺失字段保持 `None`，**不会编造 0
 | D 类接口全 404 | `public/<name>/` 目录不存在 | 先跑对应采集脚本，或手造最小 JSON |
 | E 类接口卡 2 秒后 500 | PostgreSQL 未启动 | 启库，或只用 `market-data`（它有文件回退） |
 | `market/latest` 无回退直接失败 | 纯 DB 接口 | 必须建库建表 |
-| F 类接口返回「未配置 LLM」 | `.env.local` 缺 `LLM_*` | 按 `.env.example` 填 |
+| F 类接口返回「未配置 LLM」 | 页面设置与 `.env.local` 都没填连接 | 右上角齿轮「设置」填连接，或按 `.env.example` 填 `.env.local` |
 | `update-report` 返回 500 且 `exitCode: 3` | 没装 akshare | 运行 `scripts/setup` |
 | `update-report` 返回 504 | 取数超时，多为东方财富限流 | 等 5 分钟以上再试，不要连续重试 |
 | `sector-cons` 响应很慢 | 用了同步 `execSync` 阻塞事件循环 | 减少并发请求 |

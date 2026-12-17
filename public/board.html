@@ -1,0 +1,1251 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>A股复盘日报</title>
+<style>
+  :root{
+    --surface:#FAFBFC;
+    --card:#FFFFFF;
+    --border:rgba(15,23,42,.06);
+    --t1:#111827;
+    --t2:#1F2937;
+    --t3:#374151;
+    --cap:#6B7280;
+    --lab:#9CA3AF;
+    --up:#FF3B30;
+    --down:#34C759;
+    --primary:#0066CC;
+    --gold:#F59E0B;
+    --radius:16px;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;padding:0}
+  body{
+    background:var(--surface);color:var(--t3);
+    font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;
+    font-size:13.5px;line-height:1.75;-webkit-font-smoothing:antialiased;
+  }
+  .num{font-variant-numeric:tabular-nums}
+
+  /* ---------- top bar ---------- */
+  .topbar{position:sticky;top:0;z-index:20;background:rgba(250,251,252,.88);backdrop-filter:blur(12px);
+    border-bottom:1px solid var(--border)}
+  .tb-in{max-width:820px;margin:0 auto;padding:10px 22px;display:flex;align-items:center;gap:14px}
+  .brand{font-size:13px;font-weight:600;color:var(--t1);white-space:nowrap}
+  .brand span{font-size:10px;color:var(--lab);letter-spacing:.12em;margin-left:6px;font-weight:400}
+  .dates{display:flex;gap:5px;overflow-x:auto;scrollbar-width:none;margin-left:auto}
+  .dates::-webkit-scrollbar{display:none}
+  .dp{flex:0 0 auto;border:1px solid transparent;background:transparent;color:var(--cap);
+    font-size:11.5px;padding:4px 9px;border-radius:999px;cursor:pointer;transition:.15s;font-variant-numeric:tabular-nums}
+  .dp:hover{background:#F1F3F5;color:var(--t2)}
+  .dp.on{background:#E8F1FB;color:var(--primary);font-weight:600}
+
+  /* ---------- layout ---------- */
+  .col{max-width:820px;margin:0 auto;padding:0 22px 70px}
+  .card{background:var(--card);border:1px solid var(--border);border-radius:var(--radius);
+    padding:22px 24px;margin-top:16px;box-shadow:0 1px 2px rgba(15,23,42,.03)}
+  .duo{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-top:16px;align-items:start}
+  .duo .card{margin-top:0}
+
+  .sec{display:flex;align-items:center;gap:8px;margin-bottom:16px}
+  .sec::before{content:"";width:3px;height:14px;border-radius:2px;background:var(--primary);flex:0 0 auto}
+  .sec h2{margin:0;font-size:14px;font-weight:600;color:var(--t1);letter-spacing:.01em}
+  .sec .sub{margin-left:auto;font-size:11px;color:var(--lab)}
+
+  /* ---------- hero ---------- */
+  .hero{text-align:center;padding:56px 0 8px}
+  .hero .ym{font-size:12px;color:var(--lab);letter-spacing:.18em}
+  .hero .day{font-size:62px;line-height:1.05;font-weight:600;color:var(--primary);margin:10px 0 4px;
+    font-variant-numeric:tabular-nums;letter-spacing:-.02em}
+  .hero .wk{font-size:14px;color:var(--cap);letter-spacing:.3em}
+  .hero h1{font-size:30px;line-height:1.35;font-weight:700;color:var(--t1);margin:26px 0 10px;letter-spacing:-.01em}
+  .hero .note{font-size:11px;color:var(--lab);margin:0}
+  .hero .sub-line{font-size:12.5px;color:var(--cap);margin:0 0 4px}
+
+  /* ---------- temperature ---------- */
+  .temp-wrap{display:grid;grid-template-columns:200px 1fr;gap:20px;align-items:center}
+  .gauge{display:flex;align-items:center;gap:10px}
+  .gauge svg{display:block}
+  .gauge .val{font-size:15px;font-weight:600}
+  .gauge .val b{font-size:26px;margin-right:2px}
+  .gauge .lvl{font-size:11px;margin-top:2px}
+  .tip-box{background:#F3F7FD;border:1px solid #E3EDF9;border-radius:12px;padding:13px 15px;margin-top:18px;
+    font-size:12.5px;color:var(--t3);line-height:1.85}
+  .tip-box b{color:var(--t1);font-weight:600}
+  .tip-box .dot{display:inline-block;width:9px;height:9px;border-radius:50%;background:var(--up);margin-right:6px;vertical-align:middle}
+
+  /* ---------- kpi ---------- */
+  .kpis{display:grid;grid-template-columns:repeat(5,1fr);gap:8px;text-align:center}
+  .kpi .k{font-size:11px;color:var(--cap)}
+  .kpi .v{font-size:24px;font-weight:600;margin-top:4px;font-variant-numeric:tabular-nums;letter-spacing:-.01em}
+  .kpi .u{font-size:11px;color:var(--lab);margin-left:2px;font-weight:400}
+
+  /* ---------- metrics ---------- */
+  .mets{display:grid;grid-template-columns:repeat(6,1fr);gap:14px}
+  .met .k{font-size:11px;color:var(--cap)}
+  .met .v{font-size:19px;font-weight:600;color:var(--t1);margin-top:6px;font-variant-numeric:tabular-nums}
+  .met .v small{font-size:11px;color:var(--lab);font-weight:400;margin-left:2px}
+  .met .n{font-size:10.5px;color:var(--lab);margin-top:5px;min-height:15px}
+  .bar{height:3px;border-radius:3px;background:#F1F3F5;margin-top:8px;overflow:hidden}
+  .bar i{display:block;height:100%;border-radius:3px}
+
+  /* ---------- news ---------- */
+  .news-item{display:grid;grid-template-columns:5px 1fr;gap:8px;padding:11px 0;border-bottom:1px solid #F4F5F7}
+  .news-item:last-child{border-bottom:0;padding-bottom:0}
+  .news-item:first-child{padding-top:0}
+  .news-item .b{width:5px;height:5px;border-radius:50%;background:#C7CDD6;margin-top:9px}
+  .news-t{font-size:12.5px;color:var(--t1);line-height:1.65;font-weight:500;
+    display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+  .news-s{font-size:11px;color:var(--cap);line-height:1.7;margin-top:4px;
+    display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+  .news-f{display:flex;align-items:center;gap:8px;margin-top:6px;font-size:10.5px;color:var(--lab)}
+  .tag{font-size:10px;padding:1px 6px;border-radius:4px;background:#EEF4FB;color:#3B6FA8}
+
+  /* ---------- streak ---------- */
+  .st-row{display:grid;grid-template-columns:14px 1fr auto;gap:10px;align-items:center;
+    padding:10px 0;border-bottom:1px solid #F4F5F7}
+  .st-row:last-child{border-bottom:0}
+  .st-dot{width:7px;height:7px;border-radius:50%}
+  .st-name{font-size:12.5px;color:var(--t1);font-weight:500}
+  .st-meta{font-size:11px;color:var(--lab);margin-left:8px}
+  .st-days{display:inline-flex;gap:2px;margin-left:8px;vertical-align:middle}
+  .st-days i{width:5px;height:5px;border-radius:50%;display:inline-block}
+  .st-r{display:flex;align-items:center;gap:10px;font-size:12px;font-variant-numeric:tabular-nums}
+  .stars{font-size:9px;letter-spacing:1px;color:var(--gold)}
+
+  /* ---------- views ---------- */
+  .view-body{font-size:12.5px;color:var(--t3);line-height:1.95}
+  .view-body p{margin:0 0 6px}
+  .view-body p:last-child{margin-bottom:0}
+  .who{display:flex;align-items:center;gap:8px;margin-bottom:10px}
+  .who .av{width:26px;height:26px;border-radius:8px;display:grid;place-items:center;font-size:11px;font-weight:700;color:#fff}
+  .who b{font-size:13px;color:var(--t1)}
+  .who span{margin-left:auto;font-size:10px;color:var(--lab)}
+
+  /* ---------- ai advisors ---------- */
+  .ai-head{display:flex;align-items:baseline;gap:11px;flex-wrap:wrap}
+  .ai-head .spark{font-size:23px;line-height:1;color:#2563EB}
+  .ai-head h2{font-size:30px;font-weight:800;letter-spacing:-.02em;color:#0F172A;margin:0}
+  .ai-head h2 em{font-style:normal;color:#2563EB}
+  .ai-head .hint{font-size:14px;color:#64748B;font-weight:500}
+  .ai-desc{font-size:15px;color:#475569;line-height:1.7;margin:10px 0 24px}
+  .ai-cards{display:grid;grid-template-columns:repeat(2,1fr);gap:16px}
+  .ai-card{border-radius:26px;border:1px solid;padding:22px;min-height:226px;display:flex;flex-direction:column;
+    justify-content:space-between;text-align:left;font-family:inherit;cursor:pointer;
+    box-shadow:0 10px 30px rgba(15,23,42,.05);transition:transform .25s,box-shadow .25s}
+  .ai-card:hover{transform:translateY(-3px);box-shadow:0 16px 40px rgba(15,23,42,.09)}
+  .ai-card.bull{background:#FFFCF7;border-color:#F3E8D5}
+  .ai-card.bear{background:#F7FCFA;border-color:#DDEFE7}
+  .ai-card .main{display:grid;grid-template-columns:120px 1fr;align-items:center;gap:18px}
+  .ai-card .avatar{width:120px;height:120px;border-radius:50%;display:block}
+  .ai-card .nm{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+  .ai-card .nm b{font-size:32px;font-weight:800;color:#0F172A;letter-spacing:-.02em;line-height:1}
+  .ai-card .nm i{font-style:normal;font-size:12px;font-weight:600;border-radius:999px;padding:6px 13px;line-height:1}
+  .ai-card.bull .nm i{background:#FDEFD0;color:#C9821C}
+  .ai-card.bear .nm i{background:#DCF3E7;color:#15855B}
+  .ai-card .ttl{font-size:21px;font-weight:700;margin-top:8px}
+  .ai-card.bull .ttl{color:#C9821C}
+  .ai-card.bear .ttl{color:#15855B}
+  .ai-card .kv{display:flex;align-items:center;gap:8px;font-size:13px;color:#334155;margin-top:5px}
+  .ai-card .kv .k{width:32px;color:#94A3B8;flex:none}
+  .ai-card .cta{margin-top:18px;height:48px;border-radius:16px;display:flex;align-items:center;
+    justify-content:center;gap:10px;font-size:15px;font-weight:600}
+  .ai-card.bull .cta{background:#FFF3D9;color:#B5760A}
+  .ai-card.bear .cta{background:#E4F6EC;color:#0E8A5F}
+  .ai-foot{display:flex;flex-wrap:wrap;gap:18px;align-items:center;font-size:12.5px;color:#64748B;margin-top:18px}
+  .ai-foot a{color:#2563EB;text-decoration:none;font-weight:500;cursor:pointer}
+  .ai-foot a:hover{text-decoration:underline}
+  #ai-note{margin-top:12px;padding:10px 14px;border-radius:10px;background:#EFF6FF;color:#1D4ED8;
+    font-size:12px;line-height:1.7;display:none}
+  /* ---------- AI 对话弹窗 ---------- */
+  .cm-mask{position:fixed;inset:0;z-index:120;background:rgba(15,23,42,.42);display:none;
+    align-items:center;justify-content:center;padding:20px;backdrop-filter:blur(2px)}
+  .cm-mask.on{display:flex}
+  .cm-box{width:min(620px,100%);height:min(720px,92vh);background:#fff;border-radius:20px;
+    box-shadow:0 24px 70px rgba(15,23,42,.28);display:flex;flex-direction:column;overflow:hidden}
+  .cm-head{display:flex;align-items:center;gap:12px;padding:16px 20px;border-bottom:1px solid var(--line-soft,#EEF0F3)}
+  .cm-head img{width:42px;height:42px;border-radius:50%}
+  .cm-head .who b{display:block;font-size:16px;color:var(--t1,#0F172A)}
+  .cm-head .who span{font-size:11.5px;color:var(--lab,#94A3B8)}
+  .cm-head .sub{margin-left:auto;font-size:11px;color:var(--lab,#94A3B8)}
+  .cm-close{margin-left:10px;width:32px;height:32px;border:0;border-radius:9px;background:#F1F3F5;
+    color:#64748B;font-size:20px;line-height:1;cursor:pointer}
+  .cm-close:hover{background:#E2E8F0}
+  .cm-log{flex:1;overflow:auto;padding:20px;display:flex;flex-direction:column;gap:14px;background:#FBFCFD}
+  .cm-msg{max-width:86%;display:flex;flex-direction:column;gap:5px;font-size:13.5px;line-height:1.75}
+  .cm-msg .who{font-size:11px;color:var(--lab,#94A3B8)}
+  .cm-msg .bubble{padding:11px 14px;border-radius:14px;white-space:pre-wrap;word-break:break-word}
+  .cm-msg.u{align-self:flex-end;align-items:flex-end}
+  .cm-msg.u .bubble{background:#2563EB;color:#fff;border-bottom-right-radius:4px}
+  .cm-msg.a{align-self:flex-start}
+  .cm-msg.a .bubble{background:#fff;border:1px solid #E8ECF1;color:#1E293B;border-bottom-left-radius:4px}
+  .cm-msg.a.bull .bubble{border-color:#F3E8D5}
+  .cm-msg.a.bear .bubble{border-color:#DDEFE7}
+  .cm-msg .bubble.err{background:#FEF2F2;border-color:#FECACA;color:#B91C1C}
+  .cm-typing{display:inline-flex;gap:4px;align-items:center;padding:4px 0}
+  .cm-typing i{width:6px;height:6px;border-radius:50%;background:#94A3B8;animation:cmb 1s infinite ease-in-out}
+  .cm-typing i:nth-child(2){animation-delay:.15s}.cm-typing i:nth-child(3){animation-delay:.3s}
+  @keyframes cmb{0%,60%,100%{transform:translateY(0);opacity:.4}30%{transform:translateY(-4px);opacity:1}}
+  .cm-quick{display:flex;gap:7px;flex-wrap:wrap;padding:0 20px 10px}
+  .cm-quick button{border:1px solid #E2E8F0;background:#fff;color:#475569;border-radius:999px;
+    padding:6px 12px;font-size:11.5px;cursor:pointer}
+  .cm-quick button:hover{border-color:#2563EB;color:#2563EB}
+  .cm-input{display:flex;gap:10px;padding:14px 20px;border-top:1px solid var(--line-soft,#EEF0F3);background:#fff}
+  .cm-input textarea{flex:1;resize:none;height:46px;max-height:120px;border:1px solid #E2E8F0;border-radius:12px;
+    padding:12px 13px;font:inherit;font-size:13.5px;line-height:1.5;color:#1E293B;outline:none}
+  .cm-input textarea:focus{border-color:#2563EB}
+  .cm-send{border:0;border-radius:12px;background:#2563EB;color:#fff;padding:0 20px;font-size:13.5px;
+    font-weight:600;cursor:pointer;min-width:76px}
+  .cm-send:disabled{background:#CBD5E1;cursor:not-allowed}
+  .cm-note{font-size:10.5px;color:var(--lab,#94A3B8);text-align:center;padding:0 20px 12px}
+
+  /* ---------- AI 连接设置弹窗 ---------- */
+  .st-gear{flex:0 0 auto;width:30px;height:30px;border:1px solid var(--border);border-radius:50%;
+    background:transparent;color:var(--cap);display:grid;place-items:center;cursor:pointer;transition:.15s}
+  .st-gear:hover{background:#F1F3F5;color:var(--t1)}
+  .st-mask{position:fixed;inset:0;z-index:130;background:rgba(15,23,42,.42);display:none;
+    align-items:center;justify-content:center;padding:16px}
+  .st-mask.on{display:flex}
+  .st-box{width:min(480px,100%);max-height:92vh;overflow:auto;background:#fff;border-radius:20px;
+    box-shadow:0 24px 60px rgba(15,23,42,.24)}
+  .st-head{display:flex;align-items:center;gap:10px;padding:16px 20px;border-bottom:1px solid #EEF0F3}
+  .st-head b{font-size:15px;color:var(--t1)}
+  .st-head .st-sub{font-size:11px;color:var(--lab)}
+  .st-head .cm-close{margin-left:auto}
+  .st-body{padding:16px 20px 6px;display:flex;flex-direction:column;gap:12px}
+  .st-status{font-size:12px;color:var(--t2);background:#F7F9FB;border:1px solid #EEF0F3;border-radius:10px;padding:9px 12px}
+  .st-info{font-size:11px;color:var(--cap);background:#F7F9FB;border:1px solid #EEF0F3;border-radius:10px;
+    padding:9px 12px;line-height:1.9;word-break:break-all}
+  .st-field{display:flex;flex-direction:column;gap:5px;font-size:11.5px;color:var(--t2);font-weight:600}
+  .st-field span{color:var(--up)}
+  .st-field em{font-style:normal;font-weight:400;color:var(--lab)}
+  .st-field input{height:36px;border:1px solid #E2E8F0;border-radius:10px;padding:0 11px;font-size:12.5px;
+    color:var(--t1);background:#fff;outline:none;font-weight:400}
+  .st-field input:focus{border-color:var(--primary)}
+  .st-tip{font-size:11px;color:#8A5A00;background:#FEF6E6;border-radius:9px;padding:8px 11px;line-height:1.7;margin:0}
+  .st-msg{font-size:11.5px;min-height:17px;color:var(--cap)}
+  .st-msg.ok{color:#1A7F37}
+  .st-msg.err{color:#B91C1C}
+  .st-actions{display:flex;gap:8px;justify-content:flex-end;padding:10px 20px 18px}
+  .st-btn{border:1px solid #E2E8F0;background:#fff;color:var(--t2);border-radius:10px;height:34px;
+    padding:0 14px;font-size:12px;cursor:pointer;font-weight:500}
+  .st-btn:hover{border-color:#CBD5E1;background:#F8FAFC}
+  .st-btn.primary{background:#2563EB;border-color:#2563EB;color:#fff}
+  .st-btn.primary:hover{background:#1D4ED8}
+  .st-btn.ghost{color:var(--cap);margin-right:auto;border-color:transparent;background:transparent}
+  .st-btn.ghost:hover{background:#F1F3F5}
+  .st-btn:disabled{opacity:.45;cursor:not-allowed}
+
+  /* ---------- misc ---------- */
+  .fu{display:flex;gap:10px;padding:9px 0;font-size:12.5px;color:var(--t3);border-bottom:1px solid #F4F5F7}
+  .fu:last-child{border-bottom:0}
+  .fu .i{flex:0 0 18px;height:18px;border-radius:5px;background:#F1F3F5;color:var(--cap);
+    font-size:10px;display:grid;place-items:center;margin-top:3px}
+  .bias{width:100%;border-collapse:collapse;font-size:12px}
+  .bias th{text-align:left;font-weight:400;color:var(--lab);font-size:10.5px;padding:0 0 8px}
+  .bias th:last-child,.bias td:last-child{text-align:right}
+  .bias td{padding:7px 0;border-top:1px solid #F4F5F7;color:var(--t2)}
+  .bias td.n{font-variant-numeric:tabular-nums}
+  .foot{text-align:center;color:var(--lab);font-size:11px;padding:34px 0 0;line-height:1.9}
+  .disclaimer{margin:16px auto 0;max-width:860px;text-align:left;background:var(--surface);border:1px solid var(--border);
+    border-radius:12px;padding:13px 16px;color:var(--cap);font-size:11.5px;line-height:1.85}
+  .disclaimer .dl-title{color:var(--t3);font-weight:600}
+  .disclaimer .dl-line{margin-top:3px}
+  .empty{color:var(--lab);font-size:12px;text-align:center;padding:22px 0}
+  #tip{position:fixed;z-index:99;pointer-events:none;background:rgba(17,24,39,.94);color:#fff;
+    border-radius:8px;padding:7px 10px;font-size:11.5px;opacity:0;transition:opacity .12s;
+    box-shadow:0 8px 24px rgba(15,23,42,.18);min-width:110px}
+  #tip .r{display:flex;justify-content:space-between;gap:14px;color:#D1D5DB}
+  #tip .r b{color:#fff;font-weight:600}
+
+  @media (max-width:760px){
+    .col{padding:0 14px 50px}
+    .card{padding:18px 16px}
+    .duo,.ai-cards{grid-template-columns:1fr}
+    .ai-head h2{font-size:24px}
+    .ai-card .main{grid-template-columns:86px 1fr;gap:12px}
+    .ai-card .avatar{width:86px;height:86px}
+    .ai-card .nm b{font-size:25px}
+    .ai-card .ttl{font-size:18px}
+    .temp-wrap{grid-template-columns:1fr;gap:14px}
+    .kpis{grid-template-columns:repeat(3,1fr);row-gap:14px}
+    .mets{grid-template-columns:repeat(3,1fr);row-gap:16px}
+    .hero{padding:34px 0 4px}
+    .hero h1{font-size:23px}
+    .hero .day{font-size:50px}
+  }
+</style>
+</head>
+<body>
+
+<div class="topbar">
+  <div class="tb-in">
+    <div class="brand">A股复盘日报<span>DAILY REVIEW</span></div>
+    <div class="dates" id="dates"></div>
+    <button class="st-gear" id="stOpen" title="AI 连接设置" aria-label="AI 连接设置">
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+    </button>
+  </div>
+</div>
+
+<main class="col">
+  <header class="hero" id="hero"></header>
+
+  <section class="card">
+    <div class="sec"><h2>市场情绪温度计 · 近 7 个交易日</h2><span class="sub" id="temp-sub"></span></div>
+    <div class="temp-wrap">
+      <div class="gauge" id="gauge"></div>
+      <div id="temp-chart"></div>
+    </div>
+    <div class="tip-box" id="temp-tip"></div>
+  </section>
+
+  <section class="card"><div class="kpis" id="kpis"></div></section>
+
+  <section class="card">
+    <div class="sec"><h2>核心指标</h2><span class="sub">6 项</span></div>
+    <div class="mets" id="mets"></div>
+  </section>
+
+  <section class="duo">
+    <div class="card">
+      <div class="sec"><h2>海外市场当日讯息</h2><span class="sub">财联社电报</span></div>
+      <div id="news-ext"></div>
+    </div>
+    <div class="card">
+      <div class="sec"><h2>国内市场当日讯息</h2><span class="sub">财联社电报</span></div>
+      <div id="news-int"></div>
+    </div>
+  </section>
+
+  <section class="card">
+    <div class="sec"><h2>短线情绪 · 连板高度梯队</h2><span class="sub">近 7 个交易日</span></div>
+    <div id="ladder-chart"></div>
+    <p id="ladder-note" style="font-size:12.5px;color:var(--t3);margin:14px 0 0"></p>
+  </section>
+
+  <section class="card">
+    <div class="sec"><h2>板块连续性 · 主线追踪</h2><span class="sub" id="streak-sub"></span></div>
+    <div id="streak"></div>
+  </section>
+
+  <section class="duo">
+    <div class="card">
+      <div class="sec"><h2>盘中异动板块</h2><span class="sub">板块涨幅%</span></div>
+      <div id="intraday"></div>
+    </div>
+    <div class="card">
+      <div class="sec"><h2>板块涨跌排行</h2><span class="sub">当日</span></div>
+      <div id="rank"></div>
+    </div>
+  </section>
+
+  <section class="duo">
+    <div class="card">
+      <div class="sec"><h2>行业主力资金流向</h2><span class="sub" id="funds-sub"></span></div>
+      <div id="funds"></div>
+    </div>
+    <div class="card">
+      <div class="sec"><h2>指数当日涨跌对比</h2><span class="sub">当日收盘</span></div>
+      <div id="index"></div>
+    </div>
+  </section>
+
+  <section class="card">
+    <div class="sec"><h2>上证指数 · K线与均线</h2><span class="sub" id="kline-sub"></span></div>
+    <div id="kline"></div>
+  </section>
+
+  <section class="duo">
+    <div class="card">
+      <div class="sec"><h2>指数与 MA60 乖离</h2><span class="sub">收盘价</span></div>
+      <div id="bias"></div>
+    </div>
+    <div class="card">
+      <div class="sec"><h2>后续关注催化</h2><span class="sub">观察点</span></div>
+      <div id="follow"></div>
+    </div>
+  </section>
+
+  <section class="card">
+    <div class="sec"><h2>最新动态 · 财联社</h2><span class="sub">实时更新</span></div>
+    <div id="telegraph"></div>
+  </section>
+
+  <section class="duo">
+    <div class="card">
+      <div class="who"><span class="av" style="background:#F59E0B">短</span><b id="v1-t"></b><span>MA / 情绪</span></div>
+      <div class="view-body" id="view-ma"></div>
+    </div>
+    <div class="card">
+      <div class="who"><span class="av" style="background:#0066CC">链</span><b id="v2-t"></b><span>板块 / 结构</span></div>
+      <div class="view-body" id="view-qian"></div>
+    </div>
+  </section>
+
+  <section class="card" style="padding:26px">
+    <div class="ai-head"><span class="spark">✦</span><h2><em>AI</em> 投顾助手</h2><span class="hint">点击卡片提问</span></div>
+    <p class="ai-desc">两位老师从不同风格出发，已接入万得 Wind 今日盘面数据，帮你全面看市场</p>
+    <div class="ai-cards">
+      <button type="button" class="ai-card bull" data-ai="ma">
+        <div class="main">
+          <img class="avatar" src="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAxMjggMTI4IiB3aWR0aD0iMTI4IiBoZWlnaHQ9IjEyOCIgcm9sZT0iaW1nIiBhcmlhLWxhYmVsPSLpvpnlpLTmtL7liIbmnpDluIgiPgogIDxkZWZzPgogICAgPGxpbmVhckdyYWRpZW50IGlkPSJhIiB4MT0iMCIgeTE9IjAiIHgyPSIxIiB5Mj0iMSI+CiAgICAgIDxzdG9wIG9mZnNldD0iMCUiIHN0b3AtY29sb3I9IiNmODcxNzEiLz4KICAgICAgPHN0b3Agb2Zmc2V0PSIxMDAlIiBzdG9wLWNvbG9yPSIjYjkxYzFjIi8+CiAgICA8L2xpbmVhckdyYWRpZW50PgogIDwvZGVmcz4KICA8Y2lyY2xlIGN4PSI2NCIgY3k9IjY0IiByPSI2NCIgZmlsbD0idXJsKCNhKSIvPgogIDxwYXRoIGQ9Ik0yOCA4OCBMNTIgNjAgTDcwIDc0IEwxMDAgMzYiIGZpbGw9Im5vbmUiIHN0cm9rZT0iI2ZmZiIgc3Ryb2tlLXdpZHRoPSI5IiBzdHJva2UtbGluZWNhcD0icm91bmQiIHN0cm9rZS1saW5lam9pbj0icm91bmQiIG9wYWNpdHk9IjAuOTUiLz4KICA8Y2lyY2xlIGN4PSIxMDAiIGN5PSIzNiIgcj0iMTAiIGZpbGw9IiNmZmYiIG9wYWNpdHk9IjAuOTUiLz4KICA8cGF0aCBkPSJNMjggMTAwIEgxMDAiIHN0cm9rZT0iI2ZmZiIgc3Ryb2tlLXdpZHRoPSI3IiBzdHJva2UtbGluZWNhcD0icm91bmQiIG9wYWNpdHk9IjAuNDUiLz4KPC9zdmc+Cg==" alt="马老师">
+          <div>
+            <div class="nm"><b>马老师</b><i>龙头派</i></div>
+            <div class="ttl">“龙头派掌门”</div>
+            <div class="kv"><span class="k">风格</span><span>趋势 · 龙头 · 打板</span></div>
+            <div class="kv"><span class="k">擅长</span><span>短线情绪 · 连板梯队</span></div>
+          </div>
+        </div>
+        <div class="cta">向马老师提问 <span>→</span></div>
+      </button>
+      <button type="button" class="ai-card bear" data-ai="qian">
+        <div class="main">
+          <img class="avatar" src="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAxMjggMTI4IiB3aWR0aD0iMTI4IiBoZWlnaHQ9IjEyOCIgcm9sZT0iaW1nIiBhcmlhLWxhYmVsPSLnqLPlgaXmtL7liIbmnpDluIgiPgogIDxkZWZzPgogICAgPGxpbmVhckdyYWRpZW50IGlkPSJiIiB4MT0iMCIgeTE9IjAiIHgyPSIxIiB5Mj0iMSI+CiAgICAgIDxzdG9wIG9mZnNldD0iMCUiIHN0b3AtY29sb3I9IiM2MGE1ZmEiLz4KICAgICAgPHN0b3Agb2Zmc2V0PSIxMDAlIiBzdG9wLWNvbG9yPSIjMWQ0ZWQ4Ii8+CiAgICA8L2xpbmVhckdyYWRpZW50PgogIDwvZGVmcz4KICA8Y2lyY2xlIGN4PSI2NCIgY3k9IjY0IiByPSI2NCIgZmlsbD0idXJsKCNiKSIvPgogIDxwYXRoIGQ9Ik02NCAyNiBMOTggNDIgVjY2IEM5OCA4NiA4MyA5OSA2NCAxMDYgQzQ1IDk5IDMwIDg2IDMwIDY2IFY0MiBaIiBmaWxsPSJub25lIiBzdHJva2U9IiNmZmYiIHN0cm9rZS13aWR0aD0iOCIgc3Ryb2tlLWxpbmVqb2luPSJyb3VuZCIgb3BhY2l0eT0iMC45NSIvPgogIDxwYXRoIGQ9Ik00NiA2OCBMNTggODAgTDg0IDUyIiBmaWxsPSJub25lIiBzdHJva2U9IiNmZmYiIHN0cm9rZS13aWR0aD0iOCIgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIiBzdHJva2UtbGluZWpvaW49InJvdW5kIi8+Cjwvc3ZnPgo=" alt="钱多多">
+          <div>
+            <div class="nm"><b>钱多多</b><i>稳健派</i></div>
+            <div class="ttl">“稳健型掌门”</div>
+            <div class="kv"><span class="k">风格</span><span>趋势跟踪 · 风控第一</span></div>
+            <div class="kv"><span class="k">擅长</span><span>趋势 · 选股 · 风控</span></div>
+          </div>
+        </div>
+        <div class="cta">向钱多多提问 <span>→</span></div>
+      </button>
+    </div>
+    <div class="ai-foot">
+      <span>今日笔记（由当天日报数据生成）</span>
+      <a data-note="ma">马老师视角 →</a>
+      <a data-note="qian">钱多多视角 →</a>
+    </div>
+    <div id="ai-note"></div>
+  </section>
+
+  <div class="foot" id="foot"></div>
+</main>
+
+<div id="tip"></div>
+
+<!-- AI 投顾对话弹窗 -->
+<div class="cm-mask" id="cmMask">
+  <div class="cm-box" role="dialog" aria-modal="true">
+    <div class="cm-head">
+      <img id="cmAvatar" src="" alt="">
+      <div class="who"><b id="cmName"></b><span id="cmRole"></span></div>
+      <span class="sub" id="cmSub">输入问题，回车发送</span>
+      <button class="cm-close" id="cmClose" title="关闭">×</button>
+    </div>
+    <div class="cm-log" id="cmLog"></div>
+    <div class="cm-quick" id="cmQuick"></div>
+    <div class="cm-input">
+      <textarea id="cmText" placeholder="输入你的问题，例如：今天市场情绪怎么样？"></textarea>
+      <button class="cm-send" id="cmSend">发送</button>
+    </div>
+    <div class="cm-note">回答由 AI 生成，仅供参考，不构成投资建议</div>
+  </div>
+</div>
+
+<!-- AI 连接设置弹窗 -->
+<div class="st-mask" id="stMask">
+  <div class="st-box" role="dialog" aria-modal="true" aria-labelledby="stTitle">
+    <div class="st-head">
+      <b id="stTitle">AI 连接设置</b>
+      <span class="st-sub">供 AI 投顾使用 · 存本机、不进公开仓库</span>
+      <button class="cm-close" id="stClose" title="关闭">×</button>
+    </div>
+    <div class="st-body">
+      <div class="st-status" id="stStatus">读取中…</div>
+      <div class="st-info" id="stInfo" hidden></div>
+      <label class="st-field">Base URL <span>*</span>
+        <input id="stBaseUrl" type="text" placeholder="https://open.bigmodel.cn/api/paas/v4" autocomplete="off">
+      </label>
+      <label class="st-field">API Key <span>*</span><em id="stKeyHint"></em>
+        <input id="stApiKey" type="password" placeholder="粘贴密钥；智谱密钥形如 xxxx.xxxx，不是 sk- 开头" autocomplete="off">
+      </label>
+      <label class="st-field">模型名 <span>*</span>
+        <input id="stModel" type="text" placeholder="glm-4-flash-250414" autocomplete="off">
+      </label>
+      <label class="st-field">审查模型 <em>（可选，留空同主模型）</em>
+        <input id="stReviewModel" type="text" placeholder="留空则与主模型相同" autocomplete="off">
+      </label>
+      <p class="st-tip">免费方案：智谱 GLM Flash（bigmodel.cn，glm-4-flash-250414）；付费备选 DeepSeek。保存后立即生效，无需重启。</p>
+      <div class="st-msg" id="stMsg"></div>
+    </div>
+    <div class="st-actions">
+      <button type="button" class="st-btn ghost" id="stClear">清除配置</button>
+      <button type="button" class="st-btn" id="stTest">测试连接</button>
+      <button type="button" class="st-btn primary" id="stSave">保存</button>
+    </div>
+  </div>
+</div>
+
+<script>
+const DATA = {"reports":[{"date":"2026-11-25","dateLabel":"11月25日","weekday":"周三","mainTitle":"普跌，最高 5 板，炸板偏高","subtitle":"成交 13831 亿 · 涨停 51 家 · 跌停 43 家 · 上涨 584 家","summary":{"turnover":13831.0,"advance":584,"decline":4927,"limitUp":51,"limitDown":43,"limitUpRate":62.96,"brokenLimit":30,"medianChange":-3.77,"bigDropCount":782},"metrics":[{"label":"成交额","value":"13831 亿"},{"label":"涨跌家数","value":"584 / 4927","note":"上涨占比 10.5%","bar":{"percent":10,"color":"#0ECB81"}},{"label":"涨停 / 跌停","value":"51 / 43","note":"家数"},{"label":"炸板率","value":"37.0%","note":"30 炸 / 81 触及涨停","bar":{"percent":37,"color":"#0ECB81"}},{"label":"最高连板","value":"5 板"},{"label":"中位数涨幅","value":"-3.77%","note":"样本 5572 只","valueColor":"#0ECB81"}],"scores":{"emotion":{"value":"普跌","color":"#0ECB81","desc":"普跌"},"signal":{"value":"防守","color":"#0ECB81","desc":"广度与接力同时走弱，控制仓位等信号"}},"temp":{"score":-16.5,"level":"次冰","meta":{"icon":"🔵","color":"#3b82f6","summary":"市场低迷，跌停占优，等待企稳信号"},"confidence":0.9,"missing":["量能"],"factors":[{"key":"breadth","label":"广度","score":-100,"note":"中位数涨幅 -3.77%"},{"key":"limitUp","label":"涨停","score":70.0,"note":"涨停 51 家（绝对口径，30 家为零轴）"},{"key":"broken","label":"炸板","score":-48.1,"note":"炸板率 37.0%（30 炸 / 81 触及涨停）"},{"key":"board","label":"连板","score":66.7,"note":"最高 5 板、2进3 晋级率 —"},{"key":"limitDown","label":"跌停","score":-100,"note":"跌停 43 家、跌幅>7% 共 782 家"}]},"ladderTop":{"height":"5板","stock":"中京电子","sector":"元件"},"ladderHistory":{"dates":["11-25"],"heights":[5],"stocks":["中京电子"]},"sectors":{"names":["医药商业","旅游及酒店","中药","零售","电子化学品","半导体","其他电子","非金属材料","电池","自动化设备","消费电子","影视院线","金属新材料","能源金属","光学光电子","塑料制品"],"changes":[0.87,0.58,0.44,0.32,-8.24,-7.89,-6.42,-6.13,-6.12,-5.94,-5.92,-5.78,-5.77,-5.56,-5.53,-5.49]},"sectorFunds":null,"intradaySectors":{"times":["10:00","11:00","13:30","14:30","15:00"],"sectors":[{"name":"教育","time":"10:00","change":2.76},{"name":"零售","time":"10:00","change":2.49},{"name":"旅游及酒店","time":"10:00","change":2.36},{"name":"化学制药","time":"10:00","change":2.29},{"name":"影视院线","time":"10:00","change":-2.2},{"name":"医药商业","time":"10:00","change":1.94},{"name":"半导体","time":"10:00","change":-1.93},{"name":"能源金属","time":"10:00","change":-1.85},{"name":"医药商业","time":"11:00","change":3.64},{"name":"半导体","time":"11:00","change":-3.59},{"name":"零售","time":"11:00","change":3.25},{"name":"电子化学品","time":"11:00","change":-3.21},{"name":"影视院线","time":"11:00","change":-3.21},{"name":"教育","time":"11:00","change":2.94},{"name":"旅游及酒店","time":"11:00","change":2.83},{"name":"中药","time":"11:00","change":2.68},{"name":"电子化学品","time":"13:30","change":-5.09},{"name":"半导体","time":"13:30","change":-4.85},{"name":"影视院线","time":"13:30","change":-3.64},{"name":"自动化设备","time":"13:30","change":-3.58},{"name":"非金属材料","time":"13:30","change":-3.42},{"name":"能源金属","time":"13:30","change":-3.39},{"name":"电池","time":"13:30","change":-3.36},{"name":"其他电子","time":"13:30","change":-3.33},{"name":"电子化学品","time":"14:30","change":-6.74},{"name":"半导体","time":"14:30","change":-6.34},{"name":"其他电子","time":"14:30","change":-5.21},{"name":"非金属材料","time":"14:30","change":-5.18},{"name":"自动化设备","time":"14:30","change":-5.06},{"name":"电池","time":"14:30","change":-5.04},{"name":"消费电子","time":"14:30","change":-5.0},{"name":"金属新材料","time":"14:30","change":-4.89},{"name":"电子化学品","time":"15:00","change":-8.24},{"name":"半导体","time":"15:00","change":-7.89},{"name":"其他电子","time":"15:00","change":-6.42},{"name":"非金属材料","time":"15:00","change":-6.13},{"name":"电池","time":"15:00","change":-6.12},{"name":"自动化设备","time":"15:00","change":-5.94},{"name":"消费电子","time":"15:00","change":-5.92},{"name":"影视院线","time":"15:00","change":-5.78}]},"match":{"names":["深证成指","创业板指","科创50"],"values":[-3.24,-4.19,-5.12]},"limits":{"dates":["11-25"],"up":[51],"down":[43],"temps":[11]},"kline":{"dates":["10-29","10-30","11-02","11-03","11-04","11-05","11-06","11-09","11-10","11-11","11-12","11-13","11-16","11-17","11-18","11-19","11-20","11-23","11-24","11-25"],"data":[[3676.77,3651.43,3645.26,3678.46],[3605.65,3599.02,3595.26,3660.21],[3614.31,3638.03,3594.77,3648.13],[3624.58,3608.1,3580.38,3624.58],[3605.39,3686.17,3590.8,3686.17],[3646.57,3689.91,3646.57,3701.59],[3612.15,3649.18,3610.2,3660.49],[3659.02,3660.79,3653.05,3679.09],[3682.04,3663.72,3660.72,3683.73],[3655.66,3680.64,3650.31,3689.65],[3673.06,3655.83,3647.44,3699.58],[3658.72,3634.35,3623.84,3669.44],[3611.54,3602.57,3586.57,3623.12],[3585.67,3584.58,3565.59,3604.98],[3596.55,3587.83,3560.45,3596.55],[3583.12,3577.62,3547.94,3584.28],[3527.3,3533.79,3500.83,3538.27],[3503.52,3538.95,3476.65,3544.6],[3567.84,3548.37,3539.01,3585.22],[3522.59,3476.47,3468.65,3526.34]]},"movingAverages":[{"name":"上证指数","value":3476.47,"deviation":"-7.8%","devColor":"text-[#0ECB81]","status":"MA60 下方"},{"name":"深证成指","value":10086.36,"deviation":"-17.6%","devColor":"text-[#0ECB81]","status":"MA60 下方"},{"name":"创业板指","value":2183.58,"deviation":"-24.2%","devColor":"text-[#0ECB81]","status":"MA60 下方"},{"name":"科创50","value":1186.14,"deviation":"-16.7%","devColor":"text-[#0ECB81]","status":"MA60 下方"}],"alerts":[{"name":"医药商业","change":"+0.9%","isPositive":true,"tag":"强势","desc":"走强 · 可低吸不追高","starRating":3},{"name":"旅游及酒店","change":"+0.6%","isPositive":true,"tag":"强势","desc":"走强 · 可低吸不追高","starRating":3},{"name":"中药","change":"+0.4%","isPositive":true,"tag":"强势","desc":"走强 · 可低吸不追高","starRating":3},{"name":"零售","change":"+0.3%","isPositive":true,"tag":"强势","desc":"走强 · 可低吸不追高","starRating":3},{"name":"电子化学品","change":"-8.2%","isPositive":false,"tag":"领跌","desc":"走弱 · 规避为主","starRating":2},{"name":"半导体","change":"-7.9%","isPositive":false,"tag":"领跌","desc":"走弱 · 规避为主","starRating":2}],"followUp":["次日看炸板率能否回落到 25% 以下（当日 37.0%）","盯 5 板高标能否晋级，打开空间","中位数涨幅能否转正（当日 -3.77%）","量能能否维持，不缩量是前提"],"factors":[{"name":"中位数涨幅 -3.77%，亏钱效应蔓延","impact":"high"},{"name":"炸板率 37.0%，接力资金犹豫","impact":"high"},{"name":"最高连板 5 板，空间打开","impact":"high"}],"maView":{"title":"短线视角","body":"<p>当日个股涨跌幅中位数 -3.77%，亏钱效应在蔓延，先控制回撤。</p><p>炸板率 37.0%，炸板偏多，追高容易吃面。</p><p>最高连板 5 板，空间已打开，情绪有向上弹性。</p><p>上证指数 MA60 乖离 -7.8%，均线下方，趋势偏弱。</p>"},"qianView":{"title":"产业链视角","body":"<p>当日领涨方向：医药商业、旅游及酒店、中药。</p><p>领跌方向：半导体、电子化学品。</p><p>首尾板块差 9.1 个百分点，结构高度分化，资金在做方向切换。</p>"},"fundNote":"历史回填：主力资金数据未采集（东财 push2 限流）","streak":[{"name":"电子化学品","change":-8.24,"streak":1,"sign":-1},{"name":"半导体","change":-7.89,"streak":1,"sign":-1},{"name":"其他电子","change":-6.42,"streak":1,"sign":-1},{"name":"非金属材料","change":-6.13,"streak":1,"sign":-1},{"name":"电池","change":-6.12,"streak":1,"sign":-1},{"name":"自动化设备","change":-5.94,"streak":1,"sign":-1},{"name":"消费电子","change":-5.92,"streak":1,"sign":-1},{"name":"影视院线","change":-5.78,"streak":1,"sign":-1},{"name":"金属新材料","change":-5.77,"streak":1,"sign":-1},{"name":"能源金属","change":-5.56,"streak":1,"sign":-1},{"name":"光学光电子","change":-5.53,"streak":1,"sign":-1},{"name":"塑料制品","change":-5.49,"streak":1,"sign":-1},{"name":"医药商业","change":0.87,"streak":1,"sign":1},{"name":"旅游及酒店","change":0.58,"streak":1,"sign":1},{"name":"中药","change":0.44,"streak":1,"sign":1},{"name":"零售","change":0.32,"streak":1,"sign":1}],"news":{"external":[],"internal":[]}},{"date":"2026-11-26","dateLabel":"11月26日","weekday":"周四","mainTitle":"普跌，缩量，最高 5 板","subtitle":"成交 13174 亿 · 涨停 65 家 · 跌停 5 家 · 上涨 1762 家","summary":{"turnover":13173.8,"advance":1762,"decline":3644,"limitUp":65,"limitDown":5,"limitUpRate":69.15,"brokenLimit":29,"medianChange":-0.8,"bigDropCount":63,"promotion2to3":0.8,"promotion3to4":0.167,"promotion4to5":0.5},"metrics":[{"label":"成交额","value":"13174 亿","note":"缩量 657 亿"},{"label":"涨跌家数","value":"1762 / 3644","note":"上涨占比 31.6%","bar":{"percent":32,"color":"#0ECB81"}},{"label":"涨停 / 跌停","value":"65 / 5","note":"家数"},{"label":"炸板率","value":"30.9%","note":"29 炸 / 94 触及涨停","bar":{"percent":31,"color":"#0ECB81"}},{"label":"最高连板","value":"5 板"},{"label":"中位数涨幅","value":"-0.80%","note":"样本 5577 只","valueColor":"#0ECB81"}],"scores":{"emotion":{"value":"偏冷","color":"#0ECB81","desc":"偏冷"},"signal":{"value":"谨慎","color":"#0ECB81","desc":"多空拉锯，先看承接再决定加不加"}},"temp":{"score":21.1,"level":"正常","meta":{"icon":"🟡","color":"#eab308","summary":"多空相对均衡，情绪平稳，结构性机会为主"},"confidence":0.9,"missing":["量能"],"factors":[{"key":"breadth","label":"广度","score":-40.0,"note":"中位数涨幅 -0.80%"},{"key":"limitUp","label":"涨停","score":100,"note":"涨停 65 家（绝对口径，30 家为零轴）"},{"key":"broken","label":"炸板","score":-23.4,"note":"炸板率 30.9%（29 炸 / 94 触及涨停）"},{"key":"board","label":"连板","score":83.3,"note":"最高 5 板、2进3 晋级率 80%"},{"key":"limitDown","label":"跌停","score":-42.0,"note":"跌停 5 家、跌幅>7% 共 63 家"}]},"ladderTop":{"height":"5板","stock":"克来机电","sector":"汽车零部"},"ladderHistory":{"dates":["11-25","11-26"],"heights":[5,5],"stocks":["中京电子","克来机电"]},"sectors":{"names":["贵金属","元件","煤炭开采加工","油气开采及服务","造纸","化学原料","黑色家电","种植业与林业","通信服务","零售","农化制品","银行","机场航运","生物制品","医疗器械","教育","医药商业","电机","厨卫电器","软件开发","互联网电商","游戏","白酒","影视院线"],"changes":[4.23,3.94,2.46,2.29,1.73,1.4,1.27,1.22,1.06,1.03,1.02,0.97,-2.95,-2.73,-2.13,-2.06,-2.0,-1.92,-1.9,-1.74,-1.6,-1.5,-1.47,-1.45]},"sectorFunds":null,"intradaySectors":{"times":["10:00","11:00","13:30","14:30","15:00"],"sectors":[{"name":"贵金属","time":"10:00","change":3.92},{"name":"元件","time":"10:00","change":3.02},{"name":"农化制品","time":"10:00","change":2.2},{"name":"油气开采及服务","time":"10:00","change":2.09},{"name":"化学原料","time":"10:00","change":2.05},{"name":"能源金属","time":"10:00","change":1.68},{"name":"煤炭开采加工","time":"10:00","change":1.65},{"name":"生物制品","time":"10:00","change":-1.63},{"name":"贵金属","time":"11:00","change":5.93},{"name":"元件","time":"11:00","change":3.67},{"name":"油气开采及服务","time":"11:00","change":2.91},{"name":"煤炭开采加工","time":"11:00","change":2.52},{"name":"化学原料","time":"11:00","change":2.4},{"name":"小金属","time":"11:00","change":2.3},{"name":"工业金属","time":"11:00","change":1.9},{"name":"种植业与林业","time":"11:00","change":1.83},{"name":"贵金属","time":"13:30","change":4.48},{"name":"元件","time":"13:30","change":4.2},{"name":"黑色家电","time":"13:30","change":2.8},{"name":"油气开采及服务","time":"13:30","change":2.69},{"name":"造纸","time":"13:30","change":2.55},{"name":"煤炭开采加工","time":"13:30","change":2.5},{"name":"通信服务","time":"13:30","change":2.25},{"name":"机场航运","time":"13:30","change":-2.2},{"name":"贵金属","time":"14:30","change":3.73},{"name":"生物制品","time":"14:30","change":-3.11},{"name":"机场航运","time":"14:30","change":-2.95},{"name":"元件","time":"14:30","change":2.92},{"name":"教育","time":"14:30","change":-2.89},{"name":"影视院线","time":"14:30","change":-2.63},{"name":"电机","time":"14:30","change":-2.63},{"name":"医疗器械","time":"14:30","change":-2.59},{"name":"贵金属","time":"15:00","change":4.23},{"name":"元件","time":"15:00","change":3.94},{"name":"机场航运","time":"15:00","change":-2.95},{"name":"生物制品","time":"15:00","change":-2.73},{"name":"煤炭开采加工","time":"15:00","change":2.46},{"name":"油气开采及服务","time":"15:00","change":2.29},{"name":"医疗器械","time":"15:00","change":-2.13},{"name":"教育","time":"15:00","change":-2.06}]},"match":{"names":["深证成指","创业板指","科创50"],"values":[-0.02,0.29,-1.36]},"limits":{"dates":["11-25","11-26"],"up":[51,65],"down":[43,5],"temps":[11,33]},"kline":{"dates":["10-30","11-02","11-03","11-04","11-05","11-06","11-09","11-10","11-11","11-12","11-13","11-16","11-17","11-18","11-19","11-20","11-23","11-24","11-25","11-26"],"data":[[3605.65,3599.02,3595.26,3660.21],[3614.31,3638.03,3594.77,3648.13],[3624.58,3608.1,3580.38,3624.58],[3605.39,3686.17,3590.8,3686.17],[3646.57,3689.91,3646.57,3701.59],[3612.15,3649.18,3610.2,3660.49],[3659.02,3660.79,3653.05,3679.09],[3682.04,3663.72,3660.72,3683.73],[3655.66,3680.64,3650.31,3689.65],[3673.06,3655.83,3647.44,3699.58],[3658.72,3634.35,3623.84,3669.44],[3611.54,3602.57,3586.57,3623.12],[3585.67,3584.58,3565.59,3604.98],[3596.55,3587.83,3560.45,3596.55],[3583.12,3577.62,3547.94,3584.28],[3527.3,3533.79,3500.83,3538.27],[3503.52,3538.95,3476.65,3544.6],[3567.84,3548.37,3539.01,3585.22],[3522.59,3476.47,3468.65,3526.34],[3490.14,3476.88,3455.04,3497.81]]},"movingAverages":[{"name":"上证指数","value":3476.88,"deviation":"-7.6%","devColor":"text-[#0ECB81]","status":"MA60 下方"},{"name":"深证成指","value":10084.04,"deviation":"-17.2%","devColor":"text-[#0ECB81]","status":"MA60 下方"},{"name":"创业板指","value":2189.82,"deviation":"-23.5%","devColor":"text-[#0ECB81]","status":"MA60 下方"},{"name":"科创50","value":1169.99,"deviation":"-17.4%","devColor":"text-[#0ECB81]","status":"MA60 下方"}],"alerts":[{"name":"贵金属","change":"+4.2%","isPositive":true,"tag":"主线","desc":"高潮 · 不追高，只减不加","starRating":5},{"name":"元件","change":"+3.9%","isPositive":true,"tag":"主线","desc":"走强 · 可低吸不追高","starRating":4},{"name":"煤炭开采加工","change":"+2.5%","isPositive":true,"tag":"强势","desc":"走强 · 可低吸不追高","starRating":3},{"name":"油气开采及服务","change":"+2.3%","isPositive":true,"tag":"强势","desc":"走强 · 可低吸不追高","starRating":3},{"name":"机场航运","change":"-3.0%","isPositive":false,"tag":"领跌","desc":"走弱 · 规避为主","starRating":2},{"name":"生物制品","change":"-2.7%","isPositive":false,"tag":"领跌","desc":"走弱 · 规避为主","starRating":2}],"followUp":["次日看炸板率能否回落到 25% 以下（当日 30.9%）","盯 5 板高标能否晋级，打开空间","中位数涨幅能否转正（当日 -0.80%）","量能能否维持，不缩量是前提"],"factors":[{"name":"中位数涨幅 -0.80%，亏钱效应蔓延","impact":"med"},{"name":"炸板率 30.9%，接力资金犹豫","impact":"high"},{"name":"最高连板 5 板，空间打开","impact":"high"},{"name":"成交额 13174 亿，缩量 657 亿","impact":"med"}],"maView":{"title":"短线视角","body":"<p>当日个股涨跌幅中位数 -0.80%，亏钱效应在蔓延，先控制回撤。</p><p>炸板率 30.9%，炸板偏多，追高容易吃面。</p><p>最高连板 5 板，空间已打开，情绪有向上弹性。</p><p>上证指数 MA60 乖离 -7.6%，均线下方，趋势偏弱。</p>"},"qianView":{"title":"产业链视角","body":"<p>当日领涨方向：贵金属、元件、煤炭开采加工。</p><p>领跌方向：生物制品、机场航运。</p><p>首尾板块差 7.2 个百分点，结构高度分化，资金在做方向切换。</p>"},"fundNote":"历史回填：主力资金数据未采集（东财 push2 限流）","streak":[{"name":"影视院线","change":-1.45,"streak":2,"sign":-1},{"name":"零售","change":1.03,"streak":2,"sign":1},{"name":"贵金属","change":4.23,"streak":1,"sign":1},{"name":"元件","change":3.94,"streak":1,"sign":1},{"name":"机场航运","change":-2.95,"streak":1,"sign":-1},{"name":"生物制品","change":-2.73,"streak":1,"sign":-1},{"name":"煤炭开采加工","change":2.46,"streak":1,"sign":1},{"name":"油气开采及服务","change":2.29,"streak":1,"sign":1},{"name":"医疗器械","change":-2.13,"streak":1,"sign":-1},{"name":"教育","change":-2.06,"streak":1,"sign":-1},{"name":"医药商业","change":-2.0,"streak":1,"sign":-1},{"name":"电机","change":-1.92,"streak":1,"sign":-1},{"name":"厨卫电器","change":-1.9,"streak":1,"sign":-1},{"name":"软件开发","change":-1.74,"streak":1,"sign":-1},{"name":"造纸","change":1.73,"streak":1,"sign":1},{"name":"互联网电商","change":-1.6,"streak":1,"sign":-1},{"name":"游戏","change":-1.5,"streak":1,"sign":-1},{"name":"白酒","change":-1.47,"streak":1,"sign":-1},{"name":"化学原料","change":1.4,"streak":1,"sign":1},{"name":"黑色家电","change":1.27,"streak":1,"sign":1},{"name":"种植业与林业","change":1.22,"streak":1,"sign":1},{"name":"通信服务","change":1.06,"streak":1,"sign":1},{"name":"农化制品","change":1.02,"streak":1,"sign":1},{"name":"银行","change":0.97,"streak":1,"sign":1}],"news":{"external":[{"title":"特朗普指责政府蓄意低报经济增长 要求展开调查","summary":"特朗普指责政府蓄意低报经济增长 要求展开调查】财联社11月26日电，特朗普指责自己的政府“蓄意”低报美国经济增长，他抓住一次例行数据修正，以此作为其提出选举干预指控的依据，但并未提供任何证据。特朗普...","category":"宏观","time":"23:56","attention":45,"url":"https://www.cls.cn/detail/2545933"},{"title":"阿联酋迪拜航空将恢复迪拜至以色列特拉维夫航班","summary":"阿联酋迪拜航空将恢复迪拜至以色列特拉维夫航班】财联社11月26日电，阿联酋迪拜航空公司将于12月3日起恢复迪拜国际机场至以色列特拉维夫本-古里安国际机场的直飞航班，相关航班已开放预订。 （央视新闻）","category":"资讯","time":"23:50","attention":30,"url":"https://www.cls.cn/detail/2545932"},{"title":"以色列正直党与民主党就双边组阁协议达成一致","summary":"以色列正直党与民主党就双边组阁协议达成一致】财联社11月26日电，以色列正直党和以色列民主党发表联合声明，称两党已经就双边组阁协议达成共识。以色列民主党由此成为继“以色列是我们的家园”党之后，第二个...","category":"资讯","time":"23:07","attention":40,"url":"https://www.cls.cn/detail/2545914"},{"title":"哈马斯谴责以方持续违反停火协议 正与巴各派别磋商应对措施","summary":"哈马斯谴责以方持续违反停火协议 正与巴各派别磋商应对措施】财联社11月26日电，巴勒斯坦伊斯兰抵抗运动（哈马斯）政治局领导人哈亚发表声明，谴责以色列方面持续违反加沙停火协议并针对巴勒斯坦民众发动军事...","category":"资讯","time":"22:51","attention":40,"url":"https://www.cls.cn/detail/2545910"},{"title":"两名意大利公民在伊朗无人机袭击科威特事件中身亡","summary":"两名意大利公民在伊朗无人机袭击科威特事件中身亡】财联社11月26日电，科威特军方发言人26日证实，两名意大利公民在当天伊朗无人机袭击科威特事件中受伤，后不治身亡。 （央视新闻）","category":"资讯","time":"22:41","attention":30,"url":"https://www.cls.cn/detail/2545906"},{"title":"宝马计划在德国提供更多离职补偿方案 聚焦拟裁撤岗位","summary":"宝马计划在德国提供更多离职补偿方案 聚焦拟裁撤岗位】财联社11月26日电，宝马计划未来几个月在德国向更多员工提供离职补偿协议，这一次将针对具体拟裁撤岗位。宝马确认，其员工重组计划已于11月完成，并提...","category":"政策","time":"22:01","attention":45,"url":"https://www.cls.cn/detail/2545888"}],"internal":[{"title":"瑞银承诺维持全球业务布局 回应瑞士议会委员会支持加码资本监管","summary":"瑞银承诺维持全球业务布局 回应瑞士议会委员会支持加码资本监管】财联社11月26日电，瑞银集团最高管理层本周致信员工，试图向他们保证，瑞士收紧监管的努力不会夺走该行历经数十年打造的成果 —— 一项真正...","category":"政策","time":"23:44","attention":45,"url":"https://www.cls.cn/detail/2545931"},{"title":"中国驻欧盟使团发言人就欧洲议会通过涉区锦新案消极动议答记者问","summary":"中国驻欧盟使团发言人就欧洲议会通过涉区锦新案消极动议答记者问】财联社11月26日电，中国驻欧盟使团发言人就欧洲议会通过涉区锦新案消极动议答记者问。问：11月26日，欧洲议会就区锦新案判决通过消极动议...","category":"资讯","time":"23:41","attention":40,"url":"https://www.cls.cn/detail/2545930"},{"title":"国内商品期市夜盘收盘涨跌参半 油脂油料涨幅居前","summary":"国内商品期市夜盘收盘涨跌参半 油脂油料涨幅居前】财联社11月26日电，国内商品期市夜盘收盘涨跌参半，油脂油料涨幅居前，CZCE菜粕涨2.01%；能源品多数上涨，INE低硫燃料油涨0.84%；黑色系多...","category":"资讯","time":"23:01","attention":30,"url":"https://www.cls.cn/detail/2545913"},{"title":"厄尔尼诺相关降雨灾害已致厄瓜多尔28人死亡","summary":"厄尔尼诺相关降雨灾害已致厄瓜多尔28人死亡】财联社11月26日电，受持续强降雨影响，厄瓜多尔洛斯里奥斯省莫卡切地区发生山体滑坡。据悉，此次灾害已造成2人死亡、1人受伤，另有1名未成年人失踪。当地政府...","category":"资讯","time":"22:32","attention":45,"url":"https://www.cls.cn/detail/2545903"},{"title":"以防长：若哈马斯不解除武装 将驱离100万加沙居民","summary":"以防长：若哈马斯不解除武装 将驱离100万加沙居民】财联社11月26日电，以色列国防部长卡茨26日在社交媒体发表声明称，如果哈马斯不解除武装，以色列国防军将继续发动军事行动，并驱离100万加沙地带居...","category":"资讯","time":"22:31","attention":40,"url":"https://www.cls.cn/detail/2545902"},{"title":"四大商业银行已与上市公司签订股票回购增持贷款合同超6000亿元","summary":"四大商业银行已与上市公司签订股票回购增持贷款合同超6000亿元】财联社11月26日电，据工商银行等商业银行消息，在中国人民银行近日会同金融监管总局、中国证监会等部门明确将股票回购增持再贷款政策由阶段...","category":"政策","time":"22:29","attention":40,"url":"https://www.cls.cn/detail/2545899"}]}},{"date":"2026-11-27","dateLabel":"11月27日","weekday":"周五","mainTitle":"普涨，放量，最高 4 板","subtitle":"成交 19998 亿 · 涨停 309 家 · 跌停 0 家 · 上涨 5380 家","summary":{"turnover":19997.9,"advance":5380,"decline":182,"limitUp":309,"limitDown":0,"limitUpRate":88.03,"brokenLimit":42,"medianChange":6.91,"bigDropCount":5,"promotion2to3":0.5,"promotion3to4":0.5,"promotion4to5":0.0},"metrics":[{"label":"成交额","value":"19998 亿","note":"放量 6824 亿"},{"label":"涨跌家数","value":"5380 / 182","note":"上涨占比 96.5%","bar":{"percent":96,"color":"#F6465D"}},{"label":"涨停 / 跌停","value":"309 / 0","note":"家数"},{"label":"炸板率","value":"12.0%","note":"42 炸 / 351 触及涨停","bar":{"percent":12,"color":"#F6465D"}},{"label":"最高连板","value":"4 板"},{"label":"中位数涨幅","value":"+6.91%","note":"样本 5575 只","valueColor":"#F6465D"}],"scores":{"emotion":{"value":"普涨","color":"#F6465D","desc":"普涨"},"signal":{"value":"积极","color":"#F6465D","desc":"广度与接力都站得住，围绕主线做，容忍波动"}},"temp":{"score":66.8,"level":"过热","meta":{"icon":"🔴","color":"#991b1b","summary":"市场极度亢奋，涨停与连板高度共振，注意追高风险"},"confidence":0.9,"missing":["量能"],"factors":[{"key":"breadth","label":"广度","score":100,"note":"中位数涨幅 +6.91%"},{"key":"limitUp","label":"涨停","score":100,"note":"涨停 309 家（绝对口径，30 家为零轴）"},{"key":"broken","label":"炸板","score":52.1,"note":"炸板率 12.0%（42 炸 / 351 触及涨停）"},{"key":"board","label":"连板","score":38.1,"note":"最高 4 板、2进3 晋级率 50%"},{"key":"limitDown","label":"跌停","score":-3.3,"note":"跌停 0 家、跌幅>7% 共 5 家"}]},"ladderTop":{"height":"4板","stock":"全筑股份","sector":"装修装饰"},"ladderHistory":{"dates":["11-25","11-26","11-27"],"heights":[5,5,4],"stocks":["中京电子","克来机电","全筑股份"]},"sectors":{"names":["半导体","电子化学品","通信设备","软件开发","IT服务","其他电子","元件","自动化设备","军工电子","消费电子","计算机设备","光学光电子","银行"],"changes":[14.97,14.53,11.46,11.42,11.36,11.22,11.22,11.19,10.21,10.21,10.13,9.96,-1.07]},"sectorFunds":null,"intradaySectors":{"times":["10:00","11:00","13:30","14:30","15:00"],"sectors":[{"name":"IT服务","time":"10:00","change":4.42},{"name":"软件开发","time":"10:00","change":3.41},{"name":"通信服务","time":"10:00","change":3.38},{"name":"黑色家电","time":"10:00","change":2.59},{"name":"计算机设备","time":"10:00","change":2.57},{"name":"军工电子","time":"10:00","change":2.48},{"name":"通信设备","time":"10:00","change":2.41},{"name":"其他电子","time":"10:00","change":2.38},{"name":"IT服务","time":"11:00","change":5.15},{"name":"电子化学品","time":"11:00","change":4.07},{"name":"半导体","time":"11:00","change":4.06},{"name":"软件开发","time":"11:00","change":3.99},{"name":"通信服务","time":"11:00","change":3.74},{"name":"通信设备","time":"11:00","change":3.61},{"name":"计算机设备","time":"11:00","change":3.19},{"name":"其他电子","time":"11:00","change":3.07},{"name":"半导体","time":"13:30","change":12.96},{"name":"电子化学品","time":"13:30","change":12.55},{"name":"软件开发","time":"13:30","change":10.52},{"name":"IT服务","time":"13:30","change":10.46},{"name":"通信设备","time":"13:30","change":9.86},{"name":"其他电子","time":"13:30","change":9.45},{"name":"元件","time":"13:30","change":9.41},{"name":"自动化设备","time":"13:30","change":9.38},{"name":"半导体","time":"14:30","change":14.43},{"name":"电子化学品","time":"14:30","change":13.93},{"name":"软件开发","time":"14:30","change":10.92},{"name":"IT服务","time":"14:30","change":10.91},{"name":"通信设备","time":"14:30","change":10.88},{"name":"自动化设备","time":"14:30","change":10.74},{"name":"其他电子","time":"14:30","change":10.52},{"name":"元件","time":"14:30","change":10.5},{"name":"半导体","time":"15:00","change":14.97},{"name":"电子化学品","time":"15:00","change":14.53},{"name":"通信设备","time":"15:00","change":11.46},{"name":"软件开发","time":"15:00","change":11.42},{"name":"IT服务","time":"15:00","change":11.36},{"name":"其他电子","time":"15:00","change":11.22},{"name":"元件","time":"15:00","change":11.22},{"name":"自动化设备","time":"15:00","change":11.19}]},"match":{"names":["深证成指","创业板指","科创50"],"values":[7.24,11.61,15.07]},"limits":{"dates":["11-25","11-26","11-27"],"up":[51,65,309],"down":[43,5,0],"temps":[11,33,97]},"kline":{"dates":["11-02","11-03","11-04","11-05","11-06","11-09","11-10","11-11","11-12","11-13","11-16","11-17","11-18","11-19","11-20","11-23","11-24","11-25","11-26","11-27"],"data":[[3614.31,3638.03,3594.77,3648.13],[3624.58,3608.1,3580.38,3624.58],[3605.39,3686.17,3590.8,3686.17],[3646.57,3689.91,3646.57,3701.59],[3612.15,3649.18,3610.2,3660.49],[3659.02,3660.79,3653.05,3679.09],[3682.04,3663.72,3660.72,3683.73],[3655.66,3680.64,3650.31,3689.65],[3673.06,3655.83,3647.44,3699.58],[3658.72,3634.35,3623.84,3669.44],[3611.54,3602.57,3586.57,3623.12],[3585.67,3584.58,3565.59,3604.98],[3596.55,3587.83,3560.45,3596.55],[3583.12,3577.62,3547.94,3584.28],[3527.3,3533.79,3500.83,3538.27],[3503.52,3538.95,3476.65,3544.6],[3567.84,3548.37,3539.01,3585.22],[3522.59,3476.47,3468.65,3526.34],[3490.14,3476.88,3455.04,3497.81],[3482.38,3606.49,3467.41,3610.72]]},"movingAverages":[{"name":"上证指数","value":3606.49,"deviation":"-4.0%","devColor":"text-[#0ECB81]","status":"MA60 下方"},{"name":"深证成指","value":10814.02,"deviation":"-10.9%","devColor":"text-[#0ECB81]","status":"MA60 下方"},{"name":"创业板指","value":2443.96,"deviation":"-14.1%","devColor":"text-[#0ECB81]","status":"MA60 下方"},{"name":"科创50","value":1346.25,"deviation":"-4.5%","devColor":"text-[#0ECB81]","status":"MA60 下方"}],"alerts":[{"name":"半导体","change":"+15.0%","isPositive":true,"tag":"主线","desc":"高潮 · 不追高，只减不加","starRating":5},{"name":"电子化学品","change":"+14.5%","isPositive":true,"tag":"主线","desc":"高潮 · 不追高，只减不加","starRating":5},{"name":"通信设备","change":"+11.5%","isPositive":true,"tag":"主线","desc":"高潮 · 不追高，只减不加","starRating":5},{"name":"软件开发","change":"+11.4%","isPositive":true,"tag":"主线","desc":"高潮 · 不追高，只减不加","starRating":5},{"name":"银行","change":"-1.1%","isPositive":false,"tag":"领跌","desc":"走弱 · 规避为主","starRating":2}],"followUp":["次日看炸板率能否回落到 25% 以下（当日 12.0%）","盯 4 板高标能否晋级，打开空间","中位数涨幅能否转正（当日 +6.91%）","量能能否维持，不缩量是前提"],"factors":[{"name":"中位数涨幅 +6.91%，赚钱效应扩散","impact":"high"},{"name":"炸板率 12.0%，封板意愿强","impact":"med"},{"name":"最高连板 4 板，高度受限","impact":"low"},{"name":"成交额 19998 亿，放量 6824 亿","impact":"med"}],"maView":{"title":"短线视角","body":"<p>当日个股涨跌幅中位数 +6.91%，赚钱效应在扩散，可以顺着主线找承接。</p><p>炸板率 12.0%，封板意愿扎实，接力资金没撤。</p><p>最高连板 4 板，高度受限，空间没打开。</p><p>上证指数 MA60 乖离 -4.0%，均线下方，趋势偏弱。</p>"},"qianView":{"title":"产业链视角","body":"<p>当日领涨方向：半导体、电子化学品、通信设备。</p><p>领跌方向：机场航运、银行。</p><p>首尾板块差 16.0 个百分点，结构高度分化，资金在做方向切换。</p>"},"fundNote":"历史回填：主力资金数据未采集（东财 push2 限流）","streak":[{"name":"元件","change":11.22,"streak":2,"sign":1},{"name":"半导体","change":14.97,"streak":1,"sign":1},{"name":"电子化学品","change":14.53,"streak":1,"sign":1},{"name":"通信设备","change":11.46,"streak":1,"sign":1},{"name":"软件开发","change":11.42,"streak":1,"sign":1},{"name":"IT服务","change":11.36,"streak":1,"sign":1},{"name":"其他电子","change":11.22,"streak":1,"sign":1},{"name":"自动化设备","change":11.19,"streak":1,"sign":1},{"name":"军工电子","change":10.21,"streak":1,"sign":1},{"name":"消费电子","change":10.21,"streak":1,"sign":1},{"name":"计算机设备","change":10.13,"streak":1,"sign":1},{"name":"光学光电子","change":9.96,"streak":1,"sign":1},{"name":"银行","change":-1.07,"streak":1,"sign":-1}],"news":{"external":[],"internal":[]}},{"date":"2026-11-30","dateLabel":"11月30日","weekday":"周一","mainTitle":"普涨，放量，最高 5 板","subtitle":"成交 23237 亿 · 涨停 170 家 · 跌停 0 家 · 上涨 4956 家","summary":{"turnover":23237.4,"advance":4956,"decline":526,"limitUp":170,"limitDown":0,"limitUpRate":92.9,"brokenLimit":13,"medianChange":3.02,"bigDropCount":3,"promotion2to3":0.526,"promotion3to4":0.25,"promotion4to5":1.0},"metrics":[{"label":"成交额","value":"23237 亿","note":"放量 3240 亿"},{"label":"涨跌家数","value":"4956 / 526","note":"上涨占比 88.9%","bar":{"percent":89,"color":"#F6465D"}},{"label":"涨停 / 跌停","value":"170 / 0","note":"家数"},{"label":"炸板率","value":"7.1%","note":"13 炸 / 183 触及涨停","bar":{"percent":7,"color":"#F6465D"}},{"label":"最高连板","value":"5 板"},{"label":"中位数涨幅","value":"+3.02%","note":"样本 5577 只","valueColor":"#F6465D"}],"scores":{"emotion":{"value":"普涨","color":"#F6465D","desc":"普涨"},"signal":{"value":"积极","color":"#F6465D","desc":"广度与接力都站得住，围绕主线做，容忍波动"}},"temp":{"score":74.7,"level":"过热","meta":{"icon":"🔴","color":"#991b1b","summary":"市场极度亢奋，涨停与连板高度共振，注意追高风险"},"confidence":0.9,"missing":["量能"],"factors":[{"key":"breadth","label":"广度","score":100,"note":"中位数涨幅 +3.02%"},{"key":"limitUp","label":"涨停","score":100,"note":"涨停 170 家（绝对口径，30 家为零轴）"},{"key":"broken","label":"炸板","score":71.6,"note":"炸板率 7.1%（13 炸 / 183 触及涨停）"},{"key":"board","label":"连板","score":58.5,"note":"最高 5 板、2进3 晋级率 53%"},{"key":"limitDown","label":"跌停","score":-2.0,"note":"跌停 0 家、跌幅>7% 共 3 家"}]},"ladderTop":{"height":"5板","stock":"全筑股份","sector":"装修装饰"},"ladderHistory":{"dates":["11-25","11-26","11-27","11-30"],"heights":[5,5,4,5],"stocks":["中京电子","克来机电","全筑股份","全筑股份"]},"sectors":{"names":["半导体","自动化设备","电子化学品","影视院线","通用设备","通信设备","消费电子","其他电子","电机","IT服务","元件","非金属材料","公路铁路运输","银行","煤炭开采加工"],"changes":[7.56,7.4,7.33,6.52,6.26,6.23,6.18,5.85,5.79,5.57,5.51,5.48,-0.72,-0.65,-0.03]},"sectorFunds":null,"intradaySectors":{"times":["10:00","11:00","13:30","14:30","15:00"],"sectors":[{"name":"半导体","time":"10:00","change":4.6},{"name":"IT服务","time":"10:00","change":4.08},{"name":"电子化学品","time":"10:00","change":3.99},{"name":"通信设备","time":"10:00","change":3.42},{"name":"其他电子","time":"10:00","change":3.17},{"name":"自动化设备","time":"10:00","change":2.96},{"name":"军工电子","time":"10:00","change":2.9},{"name":"计算机设备","time":"10:00","change":2.89},{"name":"影视院线","time":"11:00","change":5.31},{"name":"自动化设备","time":"11:00","change":4.97},{"name":"电机","time":"11:00","change":4.44},{"name":"IT服务","time":"11:00","change":4.33},{"name":"通用设备","time":"11:00","change":4.17},{"name":"电子化学品","time":"11:00","change":3.52},{"name":"半导体","time":"11:00","change":3.51},{"name":"汽车零部件","time":"11:00","change":3.48},{"name":"自动化设备","time":"13:30","change":5.92},{"name":"半导体","time":"13:30","change":5.68},{"name":"电子化学品","time":"13:30","change":5.62},{"name":"影视院线","time":"13:30","change":5.62},{"name":"通用设备","time":"13:30","change":4.97},{"name":"IT服务","time":"13:30","change":4.77},{"name":"电机","time":"13:30","change":4.77},{"name":"通信设备","time":"13:30","change":4.65},{"name":"半导体","time":"14:30","change":7.54},{"name":"电子化学品","time":"14:30","change":7.51},{"name":"自动化设备","time":"14:30","change":7.51},{"name":"通信设备","time":"14:30","change":6.38},{"name":"影视院线","time":"14:30","change":6.27},{"name":"通用设备","time":"14:30","change":6.25},{"name":"消费电子","time":"14:30","change":5.98},{"name":"其他电子","time":"14:30","change":5.9},{"name":"半导体","time":"15:00","change":7.56},{"name":"自动化设备","time":"15:00","change":7.4},{"name":"电子化学品","time":"15:00","change":7.33},{"name":"影视院线","time":"15:00","change":6.52},{"name":"通用设备","time":"15:00","change":6.26},{"name":"通信设备","time":"15:00","change":6.23},{"name":"消费电子","time":"15:00","change":6.18},{"name":"其他电子","time":"15:00","change":5.85}]},"match":{"names":["深证成指","创业板指","科创50"],"values":[3.14,4.02,5.63]},"limits":{"dates":["11-25","11-26","11-27","11-30"],"up":[51,65,309,170],"down":[43,5,0,0],"temps":[11,33,97,90]},"kline":{"dates":["11-03","11-04","11-05","11-06","11-09","11-10","11-11","11-12","11-13","11-16","11-17","11-18","11-19","11-20","11-23","11-24","11-25","11-26","11-27","11-30"],"data":[[3624.58,3608.1,3580.38,3624.58],[3605.39,3686.17,3590.8,3686.17],[3646.57,3689.91,3646.57,3701.59],[3612.15,3649.18,3610.2,3660.49],[3659.02,3660.79,3653.05,3679.09],[3682.04,3663.72,3660.72,3683.73],[3655.66,3680.64,3650.31,3689.65],[3673.06,3655.83,3647.44,3699.58],[3658.72,3634.35,3623.84,3669.44],[3611.54,3602.57,3586.57,3623.12],[3585.67,3584.58,3565.59,3604.98],[3596.55,3587.83,3560.45,3596.55],[3583.12,3577.62,3547.94,3584.28],[3527.3,3533.79,3500.83,3538.27],[3503.52,3538.95,3476.65,3544.6],[3567.84,3548.37,3539.01,3585.22],[3522.59,3476.47,3468.65,3526.34],[3490.14,3476.88,3455.04,3497.81],[3482.38,3606.49,3467.41,3610.72],[3600.54,3674.49,3592.51,3674.49]]},"movingAverages":[{"name":"上证指数","value":3674.49,"deviation":"-2.0%","devColor":"text-[#0ECB81]","status":"MA60 下方"},{"name":"深证成指","value":11153.74,"deviation":"-7.7%","devColor":"text-[#0ECB81]","status":"MA60 下方"},{"name":"创业板指","value":2542.18,"deviation":"-10.2%","devColor":"text-[#0ECB81]","status":"MA60 下方"},{"name":"科创50","value":1422.0,"deviation":"+1.1%","devColor":"text-[#F6465D]","status":"MA60 上方"}],"alerts":[{"name":"半导体","change":"+7.6%","isPositive":true,"tag":"主线","desc":"高潮 · 不追高，只减不加","starRating":5},{"name":"自动化设备","change":"+7.4%","isPositive":true,"tag":"主线","desc":"高潮 · 不追高，只减不加","starRating":5},{"name":"电子化学品","change":"+7.3%","isPositive":true,"tag":"主线","desc":"高潮 · 不追高，只减不加","starRating":5},{"name":"影视院线","change":"+6.5%","isPositive":true,"tag":"主线","desc":"高潮 · 不追高，只减不加","starRating":5},{"name":"公路铁路运输","change":"-0.7%","isPositive":false,"tag":"领跌","desc":"走弱 · 规避为主","starRating":2},{"name":"银行","change":"-0.7%","isPositive":false,"tag":"领跌","desc":"走弱 · 规避为主","starRating":2}],"followUp":["次日看炸板率能否回落到 25% 以下（当日 7.1%）","盯 5 板高标能否晋级，打开空间","中位数涨幅能否转正（当日 +3.02%）","量能能否维持，不缩量是前提"],"factors":[{"name":"中位数涨幅 +3.02%，赚钱效应扩散","impact":"high"},{"name":"炸板率 7.1%，封板意愿强","impact":"med"},{"name":"最高连板 5 板，空间打开","impact":"high"},{"name":"成交额 23237 亿，放量 3240 亿","impact":"med"}],"maView":{"title":"短线视角","body":"<p>当日个股涨跌幅中位数 +3.02%，赚钱效应在扩散，可以顺着主线找承接。</p><p>炸板率 7.1%，封板意愿扎实，接力资金没撤。</p><p>最高连板 5 板，空间已打开，情绪有向上弹性。</p><p>上证指数 MA60 乖离 -2.0%，均线下方，趋势偏弱。</p>"},"qianView":{"title":"产业链视角","body":"<p>当日领涨方向：半导体、自动化设备、电子化学品。</p><p>领跌方向：银行、公路铁路运输。</p><p>首尾板块差 8.3 个百分点，结构高度分化，资金在做方向切换。</p>"},"fundNote":"历史回填：主力资金数据未采集（东财 push2 限流）","streak":[{"name":"元件","change":5.51,"streak":3,"sign":1},{"name":"半导体","change":7.56,"streak":2,"sign":1},{"name":"自动化设备","change":7.4,"streak":2,"sign":1},{"name":"电子化学品","change":7.33,"streak":2,"sign":1},{"name":"通信设备","change":6.23,"streak":2,"sign":1},{"name":"消费电子","change":6.18,"streak":2,"sign":1},{"name":"其他电子","change":5.85,"streak":2,"sign":1},{"name":"IT服务","change":5.57,"streak":2,"sign":1},{"name":"银行","change":-0.65,"streak":2,"sign":-1},{"name":"影视院线","change":6.52,"streak":1,"sign":1},{"name":"通用设备","change":6.26,"streak":1,"sign":1},{"name":"电机","change":5.79,"streak":1,"sign":1},{"name":"非金属材料","change":5.48,"streak":1,"sign":1},{"name":"公路铁路运输","change":-0.72,"streak":1,"sign":-1},{"name":"煤炭开采加工","change":-0.03,"streak":1,"sign":-1}],"news":{"external":[{"title":"以军在加沙地带南部开火 致2死17伤","summary":"以军在加沙地带南部开火 致2死17伤】财联社11月30日电，据巴勒斯坦方面消息，以色列国防军当天在加沙地带南部汗尤尼斯的以军控制区以外区域开火，造成2名巴勒斯坦人死亡，死者为1名女童和1名妇女，另有...","category":"资讯","time":"23:26","attention":30,"url":"https://www.cls.cn/detail/2548791"},{"title":"埃森科特：内塔尼亚胡提出的组阁方案不可接受","summary":"埃森科特：内塔尼亚胡提出的组阁方案不可接受】财联社11月30日电，受权组阁的以色列正直党领导人埃森科特发表视频讲话，批评以色列看守政府总理内塔尼亚胡领导的利库德集团在组阁谈判中提出的方案“不可接受”...","category":"政策","time":"23:25","attention":40,"url":"https://www.cls.cn/detail/2548790"},{"title":"法国前总统萨科齐被判5年实刑 暂不收监","summary":"法国前总统萨科齐被判5年实刑 暂不收监】财联社11月30日电，法国巴黎上诉法院就前总统尼古拉·萨科齐涉嫌接受利比亚资金资助2007年总统竞选一案作出裁决，判处萨科齐5年实刑，但不立即收监。法院认定，...","category":"资讯","time":"23:05","attention":40,"url":"https://www.cls.cn/detail/2548785"},{"title":"美股存储股高开高走 闪迪涨超10% SK海力士涨超7%","summary":"美股存储股高开高走 闪迪涨超10% SK海力士涨超7%】财联社11月30日电，美股存储芯片股持续走强，费城半导体指数上涨3.06%。个股方面，闪迪上涨10.34%，西部数据上涨8.39%，希捷科技上...","category":"产业","time":"22:36","attention":30,"url":"https://www.cls.cn/detail/2548774"},{"title":"美股纳指高开0.7% 存储板块走强","summary":"美股纳指高开0.7% 存储板块走强】财联社11月30日电，美股三大指数集体高开，道琼斯指数涨0.50%，标普500指数涨0.54%，纳斯达克综合指数涨0.68%。存储板块走强，闪迪涨超7%，希捷科技...","category":"美股","time":"22:30","attention":40,"url":"https://www.cls.cn/detail/2548768"},{"title":"德国通胀放缓 但仍远高于欧洲央行2%目标","summary":"德国通胀放缓 但仍远高于欧洲央行2%目标】财联社11月30日电，德国11月通胀放缓，但仍远高于欧洲央行2%的目标，进一步支持收紧货币政策的理由。消费者价格同比上涨2.7%，低于10月的2.9%，为6...","category":"宏观","time":"22:21","attention":50,"url":"https://www.cls.cn/detail/2548762"}],"internal":[{"title":"国内商品期市夜盘收盘多数上涨 能源品涨幅居前","summary":"国内商品期市夜盘收盘多数上涨 能源品涨幅居前】财联社11月30日电，国内商品期市夜盘收盘多数上涨，能源品涨幅居前，DCE LPG涨3.83%；化工品多数上涨，DCE苯乙烯涨2.80%；油脂油料多数上...","category":"资讯","time":"23:02","attention":40,"url":"https://www.cls.cn/detail/2548784"},{"title":"Anthropic股价上涨8.85% 重回100美元/股上方","summary":"Anthropic股价上涨8.85% 重回100美元/股上方】财联社11月30日电，Anthropic股价上涨8.85%，报100.015美元/股，总市值报1.32万亿美元。","category":"外汇","time":"22:39","attention":35,"url":"https://www.cls.cn/detail/2548775"},{"title":"深交所上市委：将于12月7日审议安闻科技首发事项","summary":"深交所上市委：将于12月7日审议安闻科技首发事项】财联社11月30日电，深圳证券交易所上市审核委员会定于2026年12月7日召开2026年第64次上市审核委员会审议会议，审议安闻科技集团股份有限公司...","category":"资讯","time":"22:11","attention":30,"url":"https://www.cls.cn/detail/2548758"},{"title":"20CM两连板科蓝软件：2020年、2022年年报存在虚假记载 12月2日复牌并实施其他风险警示简称变更为ST科蓝","summary":"20CM两连板科蓝软件：2020年、2022年年报存在虚假记载 12月2日复牌并实施其他风险警示简称变更为ST科蓝】财联社11月30日电，科蓝软件(300663.SZ)公告称，公司收到证监会北京证监...","category":"政策","time":"22:07","attention":40,"url":"https://www.cls.cn/detail/2548742"},{"title":"我国科研团队夺得蛋白质结构预测国际赛事多项第一","summary":"我国科研团队夺得蛋白质结构预测国际赛事多项第一】财联社11月30日电，在近日意大利罗马举办的第17届国际蛋白质结构预测竞赛上，南开大学教授郑伟团队与国家超级计算天津中心团队组成的联合团队，在蛋白质单...","category":"资讯","time":"21:55","attention":30,"url":"https://www.cls.cn/detail/2548731"},{"title":"中国春来（1969.HK）2026财年收入19.16亿元 同比增长7%","summary":"中国春来（1969.HK）2026财年收入19.16亿元 同比增长7%】财联社11月30日电，中国春来教育集团有限公司于30日公布截至2026年8月31日止经审核综合年度业绩。于报告期，本集团取得收...","category":"外汇","time":"21:51","attention":40,"url":"https://www.cls.cn/detail/2548728"}]}},{"date":"2026-12-01","dateLabel":"12月1日","weekday":"周二","mainTitle":"普跌，缩量，最高 5 板，炸板偏高","subtitle":"成交 18996 亿 · 涨停 65 家 · 跌停 16 家 · 上涨 1532 家","summary":{"turnover":18995.6,"advance":1532,"decline":3904,"limitUp":65,"limitDown":16,"limitUpRate":63.11,"brokenLimit":38,"medianChange":-1.1,"bigDropCount":106,"promotion2to3":0.113,"promotion3to4":0.3,"promotion4to5":1.0},"metrics":[{"label":"成交额","value":"18996 亿","note":"缩量 4242 亿"},{"label":"涨跌家数","value":"1532 / 3904","note":"上涨占比 27.5%","bar":{"percent":28,"color":"#0ECB81"}},{"label":"涨停 / 跌停","value":"65 / 16","note":"家数"},{"label":"炸板率","value":"36.9%","note":"38 炸 / 103 触及涨停","bar":{"percent":37,"color":"#0ECB81"}},{"label":"最高连板","value":"5 板"},{"label":"中位数涨幅","value":"-1.10%","note":"样本 5572 只","valueColor":"#0ECB81"}],"scores":{"emotion":{"value":"偏冷","color":"#0ECB81","desc":"偏冷"},"signal":{"value":"防守","color":"#0ECB81","desc":"广度与接力同时走弱，控制仓位等信号"}},"temp":{"score":-9.0,"level":"偏冷","meta":{"icon":"🟢","color":"#22c55e","summary":"情绪转弱，赚钱效应回落，宜控制仓位"},"confidence":0.9,"missing":["量能"],"factors":[{"key":"breadth","label":"广度","score":-55.0,"note":"中位数涨幅 -1.10%"},{"key":"limitUp","label":"涨停","score":100,"note":"涨停 65 家（绝对口径，30 家为零轴）"},{"key":"broken","label":"炸板","score":-47.6,"note":"炸板率 36.9%（38 炸 / 103 触及涨停）"},{"key":"board","label":"连板","score":-0.5,"note":"最高 5 板、2进3 晋级率 11%"},{"key":"limitDown","label":"跌停","score":-70.7,"note":"跌停 16 家、跌幅>7% 共 106 家"}]},"ladderTop":{"height":"5板","stock":"证通电子","sector":"计算机设"},"ladderHistory":{"dates":["11-25","11-26","11-27","11-30","12-01"],"heights":[5,5,4,5,5],"stocks":["中京电子","克来机电","全筑股份","全筑股份","证通电子"]},"sectors":{"names":["金属新材料","小金属","白酒","房地产","煤炭开采加工","能源金属","油气开采及服务","轨交设备","港口航运","电力","燃气","工业金属","影视院线","文化传媒","游戏","小家电","通信服务","医疗服务","IT服务","自动化设备","黑色家电","光伏设备","半导体","消费电子"],"changes":[3.71,2.79,1.24,1.03,0.86,0.83,0.6,0.37,0.26,0.23,0.21,0.16,-4.6,-3.78,-3.49,-3.3,-3.03,-2.78,-2.72,-2.49,-2.41,-2.38,-2.38,-2.25]},"sectorFunds":null,"intradaySectors":{"times":["10:00","11:00","13:30","14:30","15:00"],"sectors":[{"name":"影视院线","time":"10:00","change":-3.12},{"name":"文化传媒","time":"10:00","change":-2.49},{"name":"小家电","time":"10:00","change":-2.46},{"name":"游戏","time":"10:00","change":-2.2},{"name":"电机","time":"10:00","change":-2.16},{"name":"贵金属","time":"10:00","change":-2.01},{"name":"生物制品","time":"10:00","change":1.9},{"name":"医疗服务","time":"10:00","change":-1.62},{"name":"小家电","time":"11:00","change":-2.23},{"name":"影视院线","time":"11:00","change":-2.18},{"name":"文化传媒","time":"11:00","change":-2.11},{"name":"游戏","time":"11:00","change":-2.01},{"name":"医疗服务","time":"11:00","change":-1.68},{"name":"通信服务","time":"11:00","change":-1.64},{"name":"生物制品","time":"11:00","change":1.59},{"name":"房地产","time":"11:00","change":1.56},{"name":"影视院线","time":"13:30","change":-5.17},{"name":"文化传媒","time":"13:30","change":-3.87},{"name":"游戏","time":"13:30","change":-3.68},{"name":"小家电","time":"13:30","change":-3.45},{"name":"医疗服务","time":"13:30","change":-3.25},{"name":"通信服务","time":"13:30","change":-3.0},{"name":"自动化设备","time":"13:30","change":-2.79},{"name":"光伏设备","time":"13:30","change":-2.78},{"name":"影视院线","time":"14:30","change":-4.52},{"name":"金属新材料","time":"14:30","change":3.8},{"name":"文化传媒","time":"14:30","change":-3.59},{"name":"游戏","time":"14:30","change":-3.43},{"name":"小家电","time":"14:30","change":-3.18},{"name":"通信服务","time":"14:30","change":-2.84},{"name":"医疗服务","time":"14:30","change":-2.73},{"name":"IT服务","time":"14:30","change":-2.47},{"name":"影视院线","time":"15:00","change":-4.6},{"name":"文化传媒","time":"15:00","change":-3.78},{"name":"金属新材料","time":"15:00","change":3.71},{"name":"游戏","time":"15:00","change":-3.49},{"name":"小家电","time":"15:00","change":-3.3},{"name":"通信服务","time":"15:00","change":-3.03},{"name":"小金属","time":"15:00","change":2.79},{"name":"医疗服务","time":"15:00","change":-2.78}]},"match":{"names":["深证成指","创业板指","科创50"],"values":[-1.37,-2.88,-3.54]},"limits":{"dates":["11-25","11-26","11-27","11-30","12-01"],"up":[51,65,309,170,65],"down":[43,5,0,0,16],"temps":[11,33,97,90,28]},"kline":{"dates":["11-04","11-05","11-06","11-09","11-10","11-11","11-12","11-13","11-16","11-17","11-18","11-19","11-20","11-23","11-24","11-25","11-26","11-27","11-30","12-01"],"data":[[3605.39,3686.17,3590.8,3686.17],[3646.57,3689.91,3646.57,3701.59],[3612.15,3649.18,3610.2,3660.49],[3659.02,3660.79,3653.05,3679.09],[3682.04,3663.72,3660.72,3683.73],[3655.66,3680.64,3650.31,3689.65],[3673.06,3655.83,3647.44,3699.58],[3658.72,3634.35,3623.84,3669.44],[3611.54,3602.57,3586.57,3623.12],[3585.67,3584.58,3565.59,3604.98],[3596.55,3587.83,3560.45,3596.55],[3583.12,3577.62,3547.94,3584.28],[3527.3,3533.79,3500.83,3538.27],[3503.52,3538.95,3476.65,3544.6],[3567.84,3548.37,3539.01,3585.22],[3522.59,3476.47,3468.65,3526.34],[3490.14,3476.88,3455.04,3497.81],[3482.38,3606.49,3467.41,3610.72],[3600.54,3674.49,3592.51,3674.49],[3644.2,3653.22,3640.41,3667.18]]},"movingAverages":[{"name":"上证指数","value":3653.22,"deviation":"-2.5%","devColor":"text-[#0ECB81]","status":"MA60 下方"},{"name":"深证成指","value":11001.46,"deviation":"-8.6%","devColor":"text-[#0ECB81]","status":"MA60 下方"},{"name":"创业板指","value":2469.09,"deviation":"-12.2%","devColor":"text-[#0ECB81]","status":"MA60 下方"},{"name":"科创50","value":1371.68,"deviation":"-2.1%","devColor":"text-[#0ECB81]","status":"MA60 下方"}],"alerts":[{"name":"金属新材料","change":"+3.7%","isPositive":true,"tag":"主线","desc":"走强 · 可低吸不追高","starRating":4},{"name":"小金属","change":"+2.8%","isPositive":true,"tag":"强势","desc":"走强 · 可低吸不追高","starRating":3},{"name":"白酒","change":"+1.2%","isPositive":true,"tag":"强势","desc":"走强 · 可低吸不追高","starRating":3},{"name":"房地产","change":"+1.0%","isPositive":true,"tag":"强势","desc":"走强 · 可低吸不追高","starRating":3},{"name":"影视院线","change":"-4.6%","isPositive":false,"tag":"领跌","desc":"走弱 · 规避为主","starRating":2},{"name":"文化传媒","change":"-3.8%","isPositive":false,"tag":"领跌","desc":"走弱 · 规避为主","starRating":2}],"followUp":["次日看炸板率能否回落到 25% 以下（当日 36.9%）","盯 5 板高标能否晋级，打开空间","中位数涨幅能否转正（当日 -1.10%）","量能能否维持，不缩量是前提"],"factors":[{"name":"中位数涨幅 -1.10%，亏钱效应蔓延","impact":"med"},{"name":"炸板率 36.9%，接力资金犹豫","impact":"high"},{"name":"最高连板 5 板，空间打开","impact":"high"},{"name":"成交额 18996 亿，缩量 4242 亿","impact":"med"}],"maView":{"title":"短线视角","body":"<p>当日个股涨跌幅中位数 -1.10%，亏钱效应在蔓延，先控制回撤。</p><p>炸板率 36.9%，炸板偏多，追高容易吃面。</p><p>最高连板 5 板，空间已打开，情绪有向上弹性。</p><p>上证指数 MA60 乖离 -2.5%，均线下方，趋势偏弱。</p>"},"qianView":{"title":"产业链视角","body":"<p>当日领涨方向：金属新材料、小金属、白酒。</p><p>领跌方向：文化传媒、影视院线。</p><p>首尾板块差 8.3 个百分点，结构高度分化，资金在做方向切换。</p>"},"fundNote":"历史回填：主力资金数据未采集（东财 push2 限流）","streak":[{"name":"影视院线","change":-4.6,"streak":1,"sign":-1},{"name":"文化传媒","change":-3.78,"streak":1,"sign":-1},{"name":"金属新材料","change":3.71,"streak":1,"sign":1},{"name":"游戏","change":-3.49,"streak":1,"sign":-1},{"name":"小家电","change":-3.3,"streak":1,"sign":-1},{"name":"通信服务","change":-3.03,"streak":1,"sign":-1},{"name":"小金属","change":2.79,"streak":1,"sign":1},{"name":"医疗服务","change":-2.78,"streak":1,"sign":-1},{"name":"IT服务","change":-2.72,"streak":1,"sign":-1},{"name":"自动化设备","change":-2.49,"streak":1,"sign":-1},{"name":"黑色家电","change":-2.41,"streak":1,"sign":-1},{"name":"光伏设备","change":-2.38,"streak":1,"sign":-1},{"name":"半导体","change":-2.38,"streak":1,"sign":-1},{"name":"消费电子","change":-2.25,"streak":1,"sign":-1},{"name":"白酒","change":1.24,"streak":1,"sign":1},{"name":"房地产","change":1.03,"streak":1,"sign":1},{"name":"煤炭开采加工","change":0.86,"streak":1,"sign":1},{"name":"能源金属","change":0.83,"streak":1,"sign":1},{"name":"油气开采及服务","change":0.6,"streak":1,"sign":1},{"name":"轨交设备","change":0.37,"streak":1,"sign":1},{"name":"港口航运","change":0.26,"streak":1,"sign":1},{"name":"电力","change":0.23,"streak":1,"sign":1},{"name":"燃气","change":0.21,"streak":1,"sign":1},{"name":"工业金属","change":0.16,"streak":1,"sign":1}],"news":{"external":[],"internal":[]}},{"date":"2026-12-02","dateLabel":"12月2日","weekday":"周三","mainTitle":"结构分化，缩量，最高 6 板","subtitle":"成交 18183 亿 · 涨停 83 家 · 跌停 0 家 · 上涨 3801 家","summary":{"turnover":18182.8,"advance":3801,"decline":1598,"limitUp":83,"limitDown":0,"limitUpRate":74.11,"brokenLimit":29,"medianChange":0.9,"bigDropCount":9,"promotion2to3":0.167,"promotion3to4":0.182,"promotion4to5":0.333},"metrics":[{"label":"成交额","value":"18183 亿","note":"缩量 813 亿"},{"label":"涨跌家数","value":"3801 / 1598","note":"上涨占比 68.2%","bar":{"percent":68,"color":"#F6465D"}},{"label":"涨停 / 跌停","value":"83 / 0","note":"家数"},{"label":"炸板率","value":"25.9%","note":"29 炸 / 112 触及涨停","bar":{"percent":26,"color":"#F6465D"}},{"label":"最高连板","value":"6 板"},{"label":"中位数涨幅","value":"+0.90%","note":"样本 5573 只","valueColor":"#F6465D"}],"scores":{"emotion":{"value":"偏暖","color":"#F6465D","desc":"偏暖"},"signal":{"value":"积极","color":"#F6465D","desc":"广度与接力都站得住，围绕主线做，容忍波动"}},"temp":{"score":38.8,"level":"活跃","meta":{"icon":"🟠","color":"#ef4444","summary":"情绪活跃，赚钱效应较好，可积极参与主线"},"confidence":0.9,"missing":["量能"],"factors":[{"key":"breadth","label":"广度","score":45.0,"note":"中位数涨幅 +0.90%"},{"key":"limitUp","label":"涨停","score":100,"note":"涨停 83 家（绝对口径，30 家为零轴）"},{"key":"broken","label":"炸板","score":-3.6,"note":"炸板率 25.9%（29 炸 / 112 触及涨停）"},{"key":"board","label":"连板","score":23.9,"note":"最高 6 板、2进3 晋级率 17%"},{"key":"limitDown","label":"跌停","score":-6.0,"note":"跌停 0 家、跌幅>7% 共 9 家"}]},"ladderTop":{"height":"6板","stock":"证通电子","sector":"计算机设"},"ladderHistory":{"dates":["11-25","11-26","11-27","11-30","12-01","12-02"],"heights":[5,5,4,5,5,6],"stocks":["中京电子","克来机电","全筑股份","全筑股份","证通电子","证通电子"]},"sectors":{"names":["IT服务","黑色家电","通信服务","软件开发","通信设备","元件","计算机设备","军工电子","其他电子","半导体","白酒","电子化学品","汽车整车","保险","煤炭开采加工","机场航运","贵金属","化学纤维","银行","证券","生物制品","钢铁","港口航运","农化制品"],"changes":[4.95,4.34,4.16,4.04,3.43,3.3,3.23,3.21,3.06,3.01,2.51,2.39,-1.74,-1.1,-0.84,-0.54,-0.41,-0.39,-0.36,-0.3,-0.25,-0.19,-0.13,-0.12]},"sectorFunds":null,"intradaySectors":{"times":["10:00","11:00","13:30","14:30","15:00"],"sectors":[{"name":"军工电子","time":"10:00","change":4.27},{"name":"软件开发","time":"10:00","change":3.5},{"name":"通信服务","time":"10:00","change":3.45},{"name":"IT服务","time":"10:00","change":3.4},{"name":"军工装备","time":"10:00","change":3.34},{"name":"其他电子","time":"10:00","change":2.77},{"name":"半导体","time":"10:00","change":2.63},{"name":"计算机设备","time":"10:00","change":2.57},{"name":"白酒","time":"11:00","change":3.67},{"name":"IT服务","time":"11:00","change":3.26},{"name":"通信服务","time":"11:00","change":3.03},{"name":"黑色家电","time":"11:00","change":2.81},{"name":"软件开发","time":"11:00","change":2.58},{"name":"汽车整车","time":"11:00","change":-1.94},{"name":"贵金属","time":"11:00","change":-1.91},{"name":"计算机设备","time":"11:00","change":1.87},{"name":"IT服务","time":"13:30","change":5.37},{"name":"通信服务","time":"13:30","change":4.3},{"name":"软件开发","time":"13:30","change":4.28},{"name":"元件","time":"13:30","change":4.19},{"name":"黑色家电","time":"13:30","change":3.8},{"name":"半导体","time":"13:30","change":3.61},{"name":"计算机设备","time":"13:30","change":3.46},{"name":"军工电子","time":"13:30","change":3.38},{"name":"IT服务","time":"14:30","change":5.45},{"name":"通信服务","time":"14:30","change":4.53},{"name":"软件开发","time":"14:30","change":4.48},{"name":"黑色家电","time":"14:30","change":4.27},{"name":"元件","time":"14:30","change":3.63},{"name":"半导体","time":"14:30","change":3.62},{"name":"计算机设备","time":"14:30","change":3.57},{"name":"军工电子","time":"14:30","change":3.48},{"name":"IT服务","time":"15:00","change":4.95},{"name":"黑色家电","time":"15:00","change":4.34},{"name":"通信服务","time":"15:00","change":4.16},{"name":"软件开发","time":"15:00","change":4.04},{"name":"元件","time":"15:00","change":3.3},{"name":"计算机设备","time":"15:00","change":3.23},{"name":"军工电子","time":"15:00","change":3.21},{"name":"其他电子","time":"15:00","change":3.06}]},"match":{"names":["深证成指","创业板指","科创50"],"values":[0.55,0.62,1.9]},"limits":{"dates":["11-25","11-26","11-27","11-30","12-01","12-02"],"up":[51,65,309,170,65,83],"down":[43,5,0,0,16,0],"temps":[11,33,97,90,28,70]},"kline":{"dates":["11-05","11-06","11-09","11-10","11-11","11-12","11-13","11-16","11-17","11-18","11-19","11-20","11-23","11-24","11-25","11-26","11-27","11-30","12-01","12-02"],"data":[[3646.57,3689.91,3646.57,3701.59],[3612.15,3649.18,3610.2,3660.49],[3659.02,3660.79,3653.05,3679.09],[3682.04,3663.72,3660.72,3683.73],[3655.66,3680.64,3650.31,3689.65],[3673.06,3655.83,3647.44,3699.58],[3658.72,3634.35,3623.84,3669.44],[3611.54,3602.57,3586.57,3623.12],[3585.67,3584.58,3565.59,3604.98],[3596.55,3587.83,3560.45,3596.55],[3583.12,3577.62,3547.94,3584.28],[3527.3,3533.79,3500.83,3538.27],[3503.52,3538.95,3476.65,3544.6],[3567.84,3548.37,3539.01,3585.22],[3522.59,3476.47,3468.65,3526.34],[3490.14,3476.88,3455.04,3497.81],[3482.38,3606.49,3467.41,3610.72],[3600.54,3674.49,3592.51,3674.49],[3644.2,3653.22,3640.41,3667.18],[3655.25,3667.76,3649.23,3682.58]]},"movingAverages":[{"name":"上证指数","value":3667.76,"deviation":"-1.9%","devColor":"text-[#0ECB81]","status":"MA60 下方"},{"name":"深证成指","value":11062.43,"deviation":"-7.7%","devColor":"text-[#0ECB81]","status":"MA60 下方"},{"name":"创业板指","value":2484.3,"deviation":"-11.2%","devColor":"text-[#0ECB81]","status":"MA60 下方"},{"name":"科创50","value":1397.74,"deviation":"+0.1%","devColor":"text-[#F6465D]","status":"MA60 上方"}],"alerts":[{"name":"IT服务","change":"+5.0%","isPositive":true,"tag":"主线","desc":"高潮 · 不追高，只减不加","starRating":5},{"name":"黑色家电","change":"+4.3%","isPositive":true,"tag":"主线","desc":"高潮 · 不追高，只减不加","starRating":5},{"name":"通信服务","change":"+4.2%","isPositive":true,"tag":"主线","desc":"高潮 · 不追高，只减不加","starRating":5},{"name":"软件开发","change":"+4.0%","isPositive":true,"tag":"主线","desc":"高潮 · 不追高，只减不加","starRating":5},{"name":"汽车整车","change":"-1.7%","isPositive":false,"tag":"领跌","desc":"走弱 · 规避为主","starRating":2},{"name":"保险","change":"-1.1%","isPositive":false,"tag":"领跌","desc":"走弱 · 规避为主","starRating":2}],"followUp":["次日看炸板率能否回落到 25% 以下（当日 25.9%）","盯 6 板高标能否晋级，打开空间","中位数涨幅能否转正（当日 +0.90%）","量能能否维持，不缩量是前提"],"factors":[{"name":"中位数涨幅 +0.90%，赚钱效应扩散","impact":"med"},{"name":"炸板率 25.9%，接力资金犹豫","impact":"med"},{"name":"最高连板 6 板，空间打开","impact":"high"},{"name":"成交额 18183 亿，缩量 813 亿","impact":"med"}],"maView":{"title":"短线视角","body":"<p>当日个股涨跌幅中位数 +0.90%，赚钱效应在扩散，可以顺着主线找承接。</p><p>炸板率 25.9%，炸板率中性，接力有分歧。</p><p>最高连板 6 板，空间已打开，情绪有向上弹性。</p><p>上证指数 MA60 乖离 -1.9%，均线下方，趋势偏弱。</p>"},"qianView":{"title":"产业链视角","body":"<p>当日领涨方向：IT服务、黑色家电、通信服务。</p><p>领跌方向：保险、汽车整车。</p><p>首尾板块差 6.7 个百分点，结构高度分化，资金在做方向切换。</p>"},"fundNote":"历史回填：主力资金数据未采集（东财 push2 限流）","streak":[{"name":"白酒","change":2.51,"streak":2,"sign":1},{"name":"IT服务","change":4.95,"streak":1,"sign":1},{"name":"黑色家电","change":4.34,"streak":1,"sign":1},{"name":"通信服务","change":4.16,"streak":1,"sign":1},{"name":"软件开发","change":4.04,"streak":1,"sign":1},{"name":"通信设备","change":3.43,"streak":1,"sign":1},{"name":"元件","change":3.3,"streak":1,"sign":1},{"name":"计算机设备","change":3.23,"streak":1,"sign":1},{"name":"军工电子","change":3.21,"streak":1,"sign":1},{"name":"其他电子","change":3.06,"streak":1,"sign":1},{"name":"半导体","change":3.01,"streak":1,"sign":1},{"name":"电子化学品","change":2.39,"streak":1,"sign":1},{"name":"汽车整车","change":-1.74,"streak":1,"sign":-1},{"name":"保险","change":-1.1,"streak":1,"sign":-1},{"name":"煤炭开采加工","change":-0.84,"streak":1,"sign":-1},{"name":"机场航运","change":-0.54,"streak":1,"sign":-1},{"name":"贵金属","change":-0.41,"streak":1,"sign":-1},{"name":"化学纤维","change":-0.39,"streak":1,"sign":-1},{"name":"银行","change":-0.36,"streak":1,"sign":-1},{"name":"证券","change":-0.3,"streak":1,"sign":-1},{"name":"生物制品","change":-0.25,"streak":1,"sign":-1},{"name":"钢铁","change":-0.19,"streak":1,"sign":-1},{"name":"港口航运","change":-0.13,"streak":1,"sign":-1},{"name":"农化制品","change":-0.12,"streak":1,"sign":-1}],"news":{"external":[],"internal":[]}},{"date":"2026-12-03","dateLabel":"12月3日","weekday":"周四","mainTitle":"结构分化，缩量，最高 6 板","subtitle":"成交 16283 亿 · 涨停 60 家 · 跌停 15 家 · 上涨 3532 家","summary":{"turnover":16282.7,"advance":3532,"decline":1866,"limitUp":60,"limitDown":15,"limitUpRate":68.97,"brokenLimit":27,"medianChange":0.55,"bigDropCount":54,"promotion2to3":0.167,"promotion3to4":0.0,"promotion4to5":0.0},"metrics":[{"label":"成交额","value":"16283 亿","note":"缩量 1900 亿"},{"label":"涨跌家数","value":"3532 / 1866","note":"上涨占比 63.4%","bar":{"percent":63,"color":"#F6465D"}},{"label":"涨停 / 跌停","value":"60 / 15","note":"家数"},{"label":"炸板率","value":"31.0%","note":"27 炸 / 87 触及涨停","bar":{"percent":31,"color":"#0ECB81"}},{"label":"最高连板","value":"6 板"},{"label":"中位数涨幅","value":"+0.55%","note":"样本 5574 只","valueColor":"#F6465D"}],"scores":{"emotion":{"value":"偏暖","color":"#F6465D","desc":"偏暖"},"signal":{"value":"积极","color":"#F6465D","desc":"广度与接力都站得住，围绕主线做，容忍波动"}},"temp":{"score":27.0,"level":"正常","meta":{"icon":"🟡","color":"#eab308","summary":"多空相对均衡，情绪平稳，结构性机会为主"},"confidence":0.9,"missing":["量能"],"factors":[{"key":"breadth","label":"广度","score":27.5,"note":"中位数涨幅 +0.55%"},{"key":"limitUp","label":"涨停","score":100,"note":"涨停 60 家（绝对口径，30 家为零轴）"},{"key":"broken","label":"炸板","score":-24.1,"note":"炸板率 31.0%（27 炸 / 87 触及涨停）"},{"key":"board","label":"连板","score":23.9,"note":"最高 6 板、2进3 晋级率 17%"},{"key":"limitDown","label":"跌停","score":-37.5,"note":"跌停 15 家、跌幅>7% 共 54 家"}]},"ladderTop":{"height":"6板","stock":"常山北明","sector":"IT服务Ⅱ"},"ladderHistory":{"dates":["11-25","11-26","11-27","11-30","12-01","12-02","12-03"],"heights":[5,5,4,5,5,6,6],"stocks":["中京电子","克来机电","全筑股份","全筑股份","证通电子","证通电子","常山北明"]},"sectors":{"names":["化学原料","化学制品","软件开发","贵金属","电子化学品","农化制品","计算机设备","服装家纺","化学纤维","军工电子","多元金融","黑色家电","影视院线","元件","金属新材料","厨卫电器","游戏","白酒","保险","文化传媒","油气开采及服务","医疗服务","煤炭开采加工","半导体"],"changes":[3.51,3.06,3.04,2.75,2.59,2.18,2.11,1.84,1.8,1.72,1.61,1.55,-2.2,-1.12,-0.87,-0.81,-0.72,-0.62,-0.59,-0.57,-0.41,-0.39,-0.39,-0.39]},"sectorFunds":null,"intradaySectors":{"times":["10:00","11:00","13:30","14:30","15:00"],"sectors":[{"name":"化学原料","time":"10:00","change":3.59},{"name":"化学制品","time":"10:00","change":2.65},{"name":"农化制品","time":"10:00","change":2.49},{"name":"贵金属","time":"10:00","change":2.09},{"name":"软件开发","time":"10:00","change":2.09},{"name":"黑色家电","time":"10:00","change":1.87},{"name":"教育","time":"10:00","change":1.78},{"name":"IT服务","time":"10:00","change":1.74},{"name":"电子化学品","time":"11:00","change":4.72},{"name":"化学原料","time":"11:00","change":4.2},{"name":"化学制品","time":"11:00","change":3.55},{"name":"黑色家电","time":"11:00","change":2.73},{"name":"农化制品","time":"11:00","change":2.5},{"name":"贵金属","time":"11:00","change":2.45},{"name":"化学纤维","time":"11:00","change":2.02},{"name":"服装家纺","time":"11:00","change":1.92},{"name":"化学原料","time":"13:30","change":3.27},{"name":"化学制品","time":"13:30","change":2.86},{"name":"电子化学品","time":"13:30","change":2.79},{"name":"软件开发","time":"13:30","change":2.37},{"name":"影视院线","time":"13:30","change":-2.1},{"name":"农化制品","time":"13:30","change":1.9},{"name":"黑色家电","time":"13:30","change":1.58},{"name":"计算机设备","time":"13:30","change":1.58},{"name":"化学原料","time":"14:30","change":3.54},{"name":"软件开发","time":"14:30","change":3.41},{"name":"电子化学品","time":"14:30","change":3.28},{"name":"化学制品","time":"14:30","change":3.23},{"name":"计算机设备","time":"14:30","change":2.45},{"name":"农化制品","time":"14:30","change":2.17},{"name":"军工电子","time":"14:30","change":2.07},{"name":"影视院线","time":"14:30","change":-2.03},{"name":"化学原料","time":"15:00","change":3.51},{"name":"化学制品","time":"15:00","change":3.06},{"name":"软件开发","time":"15:00","change":3.04},{"name":"贵金属","time":"15:00","change":2.75},{"name":"电子化学品","time":"15:00","change":2.59},{"name":"影视院线","time":"15:00","change":-2.2},{"name":"农化制品","time":"15:00","change":2.18},{"name":"计算机设备","time":"15:00","change":2.11}]},"match":{"names":["深证成指","创业板指","科创50"],"values":[-0.25,-0.8,-1.04]},"limits":{"dates":["11-25","11-26","11-27","11-30","12-01","12-02","12-03"],"up":[51,65,309,170,65,83,60],"down":[43,5,0,0,16,0,15],"temps":[11,33,97,90,28,70,65]},"kline":{"dates":["11-06","11-09","11-10","11-11","11-12","11-13","11-16","11-17","11-18","11-19","11-20","11-23","11-24","11-25","11-26","11-27","11-30","12-01","12-02","12-03"],"data":[[3612.15,3649.18,3610.2,3660.49],[3659.02,3660.79,3653.05,3679.09],[3682.04,3663.72,3660.72,3683.73],[3655.66,3680.64,3650.31,3689.65],[3673.06,3655.83,3647.44,3699.58],[3658.72,3634.35,3623.84,3669.44],[3611.54,3602.57,3586.57,3623.12],[3585.67,3584.58,3565.59,3604.98],[3596.55,3587.83,3560.45,3596.55],[3583.12,3577.62,3547.94,3584.28],[3527.3,3533.79,3500.83,3538.27],[3503.52,3538.95,3476.65,3544.6],[3567.84,3548.37,3539.01,3585.22],[3522.59,3476.47,3468.65,3526.34],[3490.14,3476.88,3455.04,3497.81],[3482.38,3606.49,3467.41,3610.72],[3600.54,3674.49,3592.51,3674.49],[3644.2,3653.22,3640.41,3667.18],[3655.25,3667.76,3649.23,3682.58],[3657.99,3664.02,3649.47,3673.76]]},"movingAverages":[{"name":"上证指数","value":3664.02,"deviation":"-1.9%","devColor":"text-[#0ECB81]","status":"MA60 下方"},{"name":"深证成指","value":11035.2,"deviation":"-7.6%","devColor":"text-[#0ECB81]","status":"MA60 下方"},{"name":"创业板指","value":2464.51,"deviation":"-11.5%","devColor":"text-[#0ECB81]","status":"MA60 下方"},{"name":"科创50","value":1383.2,"deviation":"-0.7%","devColor":"text-[#0ECB81]","status":"MA60 下方"}],"alerts":[{"name":"化学原料","change":"+3.5%","isPositive":true,"tag":"主线","desc":"走强 · 可低吸不追高","starRating":4},{"name":"化学制品","change":"+3.1%","isPositive":true,"tag":"主线","desc":"走强 · 可低吸不追高","starRating":4},{"name":"软件开发","change":"+3.0%","isPositive":true,"tag":"主线","desc":"走强 · 可低吸不追高","starRating":4},{"name":"贵金属","change":"+2.8%","isPositive":true,"tag":"强势","desc":"走强 · 可低吸不追高","starRating":3},{"name":"影视院线","change":"-2.2%","isPositive":false,"tag":"领跌","desc":"走弱 · 规避为主","starRating":2},{"name":"元件","change":"-1.1%","isPositive":false,"tag":"领跌","desc":"走弱 · 规避为主","starRating":2}],"followUp":["次日看炸板率能否回落到 25% 以下（当日 31.0%）","盯 6 板高标能否晋级，打开空间","中位数涨幅能否转正（当日 +0.55%）","量能能否维持，不缩量是前提"],"factors":[{"name":"中位数涨幅 +0.55%，赚钱效应扩散","impact":"med"},{"name":"炸板率 31.0%，接力资金犹豫","impact":"high"},{"name":"最高连板 6 板，空间打开","impact":"high"},{"name":"成交额 16283 亿，缩量 1900 亿","impact":"med"}],"maView":{"title":"短线视角","body":"<p>当日个股涨跌幅中位数 +0.55%，赚钱效应在扩散，可以顺着主线找承接。</p><p>炸板率 31.0%，炸板偏多，追高容易吃面。</p><p>最高连板 6 板，空间已打开，情绪有向上弹性。</p><p>上证指数 MA60 乖离 -1.9%，均线下方，趋势偏弱。</p>"},"qianView":{"title":"产业链视角","body":"<p>当日领涨方向：化学原料、化学制品、软件开发。</p><p>领跌方向：元件、影视院线。</p><p>首尾板块差 5.7 个百分点，结构高度分化，资金在做方向切换。</p>"},"fundNote":"历史回填：主力资金数据未采集（东财 push2 限流）","streak":[{"name":"软件开发","change":3.04,"streak":2,"sign":1},{"name":"电子化学品","change":2.59,"streak":2,"sign":1},{"name":"计算机设备","change":2.11,"streak":2,"sign":1},{"name":"军工电子","change":1.72,"streak":2,"sign":1},{"name":"黑色家电","change":1.55,"streak":2,"sign":1},{"name":"保险","change":-0.59,"streak":2,"sign":-1},{"name":"煤炭开采加工","change":-0.39,"streak":2,"sign":-1},{"name":"化学原料","change":3.51,"streak":1,"sign":1},{"name":"化学制品","change":3.06,"streak":1,"sign":1},{"name":"贵金属","change":2.75,"streak":1,"sign":1},{"name":"影视院线","change":-2.2,"streak":1,"sign":-1},{"name":"农化制品","change":2.18,"streak":1,"sign":1},{"name":"服装家纺","change":1.84,"streak":1,"sign":1},{"name":"化学纤维","change":1.8,"streak":1,"sign":1},{"name":"多元金融","change":1.61,"streak":1,"sign":1},{"name":"元件","change":-1.12,"streak":1,"sign":-1},{"name":"金属新材料","change":-0.87,"streak":1,"sign":-1},{"name":"厨卫电器","change":-0.81,"streak":1,"sign":-1},{"name":"游戏","change":-0.72,"streak":1,"sign":-1},{"name":"白酒","change":-0.62,"streak":1,"sign":-1},{"name":"文化传媒","change":-0.57,"streak":1,"sign":-1},{"name":"油气开采及服务","change":-0.41,"streak":1,"sign":-1},{"name":"医疗服务","change":-0.39,"streak":1,"sign":-1},{"name":"半导体","change":-0.39,"streak":1,"sign":-1}],"news":{"external":[{"title":"费城半导体指数涨3%","summary":"费城半导体指数涨3%】财联社12月3日电，费城半导体指数涨3%，报9916.56点。英伟达股价下跌2%，台积电股价上涨1.68%，博通股价下跌0.26%，美光科技股价上涨4.58%，超威半导体股价上...","category":"产业","time":"23:52","attention":30,"url":"https://www.cls.cn/detail/2552497"},{"title":"就英法领导人通话内容 俄外交部召见两国驻俄大使","summary":"就英法领导人通话内容 俄外交部召见两国驻俄大使】财联社12月3日电，俄罗斯外交部发言人扎哈罗娃当地时间12月3日表示，俄外交部已就英国首相伯纳姆和法国总统马克龙日前通话内容召见了英国和法国驻俄大使。...","category":"资讯","time":"23:52","attention":40,"url":"https://www.cls.cn/detail/2552496"},{"title":"美国11月服务业增速创九个月最快 新订单增长加速","summary":"美国11月服务业增速创九个月最快 新订单增长加速】财联社12月3日电，受新订单和商业活动回升推动，美国11月服务业以九个月来最快速度扩张。供应管理学会(ISM)周四公布的数据显示，11月服务业指数上...","category":"商品","time":"23:12","attention":40,"url":"https://www.cls.cn/detail/2552479"},{"title":"俄称拦截乌无人机 乌称基辅遭袭","summary":"俄称拦截乌无人机 乌称基辅遭袭】财联社12月3日电，俄罗斯国防部当地时间3日通报，过去一夜，共拦截并摧毁900多架乌克兰固定翼无人机。俄军称，俄军已控制顿涅茨克地区一处居民点。俄军各部队在144个区...","category":"资讯","time":"22:49","attention":40,"url":"https://www.cls.cn/detail/2552471"},{"title":"美股量子计算、网安股全线走强 Arqit Quantum涨超45%","summary":"美股量子计算、网安股全线走强 Arqit Quantum涨超45%】财联社12月3日电，美股量子计算、网安股全线走强，Arqit Quantum涨超45%，SEALSQ Corp涨超37%，Quan...","category":"美股","time":"22:38","attention":30,"url":"https://www.cls.cn/detail/2552466"},{"title":"美股AI硬件股开盘多数上涨 闪迪、美光及SK海力士涨幅居前","summary":"美股AI硬件股开盘多数上涨 闪迪、美光及SK海力士涨幅居前】美股开盘后，AI硬件及半导体板块表现分化。费城半导体指数涨0.82%，存储芯片股表现强势，闪迪涨6.57%，美光科技涨3.75%，SK海力...","category":"产业","time":"22:31","attention":40,"url":"https://www.cls.cn/detail/2552461"}],"internal":[{"title":"叙利亚证实海军司令在沙特执行联合训练项目时身亡","summary":"叙利亚证实海军司令在沙特执行联合训练项目时身亡】财联社12月3日电，叙利亚过渡政府国防部长穆尔哈夫·阿布·卡斯拉3日发表声明说，包括海军司令穆罕默德·苏欧德在内的4名叙利亚军官当天在沙特阿拉伯执行联...","category":"资讯","time":"23:57","attention":30,"url":"https://www.cls.cn/detail/2552500"},{"title":"H&R Block宣布150亿美元股票回购计划","summary":"H&R Block宣布150亿美元股票回购计划】财联社12月3日电，美国税务服务公司H&R Block宣布推出规模达150亿美元的新股票回购计划，并将2027财年调整后摊薄每股收益指引上调至6.08...","category":"外汇","time":"23:17","attention":40,"url":"https://www.cls.cn/detail/2552480"},{"title":"燃料油夜盘跌超2%","summary":"燃料油夜盘跌超2%】财联社12月3日电，国内期货主力合约跌多涨少，燃料油跌超2%，棕榈油、纯苯、低硫燃料油（LU）、沥青、纸浆、苯乙烯（EB）等跌超1%。涨幅方面，焦炭涨超2%，铁矿石、豆一、液化石...","category":"资讯","time":"23:02","attention":30,"url":"https://www.cls.cn/detail/2552478"},{"title":"中国疾控中心：流感病毒检测阳性率继续上升","summary":"中国疾控中心：流感病毒检测阳性率继续上升】财联社12月3日电，中国疾控中心今天（3日）发布的11月23日—11月29日全国急性呼吸道传染病哨点监测情况显示，南、北方省份流感病毒检测阳性率继续上升，全...","category":"资讯","time":"22:40","attention":40,"url":"https://www.cls.cn/detail/2552467"},{"title":"Anthropic股价上涨6.3% 创上市以来新高","summary":"Anthropic股价上涨6.3% 创上市以来新高】财联社12月3日电，Anthropic股价上涨6.3%，报118.855美元/股，创上市以来新高，总市值报1.57万亿美元。","category":"外汇","time":"22:32","attention":35,"url":"https://www.cls.cn/detail/2552462"},{"title":"乘联分会：11月1-30日全国乘用车市场新能源车零售118.9万辆 同比下降10%","summary":"乘联分会：11月1-30日全国乘用车市场新能源车零售118.9万辆 同比下降10%】财联社12月3日电，据乘联分会数据，11月1-30日，全国乘用车市场新能源车零售118.9万辆，同比去年11月同期...","category":"产业","time":"22:13","attention":40,"url":"https://www.cls.cn/detail/2552452"}]}},{"date":"2026-12-04","dateLabel":"12月4日","weekday":"周五","mainTitle":"普跌，放量，最高 3 板，炸板偏高","subtitle":"成交 20233 亿 · 涨停 37 家 · 跌停 57 家 · 上涨 460 家","summary":{"turnover":20232.6,"advance":460,"decline":5095,"limitUp":37,"limitDown":57,"limitUpRate":57.81,"brokenLimit":27,"medianChange":-4.34,"bigDropCount":666,"promotion2to3":0.273,"promotion3to4":0.0},"metrics":[{"label":"成交额","value":"20233 亿","note":"放量 3950 亿"},{"label":"涨跌家数","value":"460 / 5095","note":"上涨占比 8.2%","bar":{"percent":8,"color":"#0ECB81"}},{"label":"涨停 / 跌停","value":"37 / 57","note":"家数"},{"label":"炸板率","value":"42.2%","note":"27 炸 / 64 触及涨停","bar":{"percent":42,"color":"#0ECB81"}},{"label":"最高连板","value":"3 板"},{"label":"中位数涨幅","value":"-4.34%","note":"样本 5577 只","valueColor":"#0ECB81"}],"scores":{"emotion":{"value":"普跌","color":"#0ECB81","desc":"普跌"},"signal":{"value":"防守","color":"#0ECB81","desc":"广度与接力同时走弱，控制仓位等信号"}},"temp":{"score":-47.6,"level":"深冰","meta":{"icon":"❄️","color":"#1e40af","summary":"市场恐慌，风险偏好极低，以观望为主"},"confidence":0.9,"missing":["量能"],"factors":[{"key":"breadth","label":"广度","score":-100,"note":"中位数涨幅 -4.34%"},{"key":"limitUp","label":"涨停","score":23.3,"note":"涨停 37 家（绝对口径，30 家为零轴）"},{"key":"broken","label":"炸板","score":-68.8,"note":"炸板率 42.2%（27 炸 / 64 触及涨停）"},{"key":"board","label":"连板","score":-11.0,"note":"最高 3 板、2进3 晋级率 27%"},{"key":"limitDown","label":"跌停","score":-100,"note":"跌停 57 家、跌幅>7% 共 666 家"}]},"ladderTop":{"height":"3板","stock":"格尔软件","sector":"软件开发"},"ladderHistory":{"dates":["11-25","11-26","11-27","11-30","12-01","12-02","12-03","12-04"],"heights":[5,5,4,5,5,6,6,3],"stocks":["中京电子","克来机电","全筑股份","全筑股份","证通电子","证通电子","常山北明","格尔软件"]},"sectors":{"names":["白酒","银行","电子化学品","元件","非金属材料","能源金属","电池","化学原料","化学制品","影视院线","环保设备","小金属","塑料制品","金属新材料"],"changes":[2.23,0.4,-7.52,-6.48,-6.45,-6.29,-6.02,-5.84,-5.69,-5.68,-5.54,-5.35,-5.14,-5.13]},"sectorFunds":null,"intradaySectors":{"times":["10:00","11:00","13:30","14:30","15:00"],"sectors":[{"name":"半导体","time":"10:00","change":2.82},{"name":"化学原料","time":"10:00","change":-1.79},{"name":"计算机设备","time":"10:00","change":1.79},{"name":"自动化设备","time":"10:00","change":1.73},{"name":"农化制品","time":"10:00","change":-1.49},{"name":"软件开发","time":"10:00","change":1.47},{"name":"白酒","time":"10:00","change":1.33},{"name":"军工电子","time":"10:00","change":1.31},{"name":"电子化学品","time":"11:00","change":-4.84},{"name":"化学制品","time":"11:00","change":-4.1},{"name":"化学原料","time":"11:00","change":-3.92},{"name":"石油加工贸易","time":"11:00","change":-3.64},{"name":"农化制品","time":"11:00","change":-3.47},{"name":"化学纤维","time":"11:00","change":-3.36},{"name":"非金属材料","time":"11:00","change":-3.33},{"name":"电池","time":"11:00","change":-3.33},{"name":"电子化学品","time":"13:30","change":-6.41},{"name":"元件","time":"13:30","change":-5.33},{"name":"能源金属","time":"13:30","change":-5.18},{"name":"非金属材料","time":"13:30","change":-5.11},{"name":"化学制品","time":"13:30","change":-4.75},{"name":"电池","time":"13:30","change":-4.72},{"name":"化学原料","time":"13:30","change":-4.66},{"name":"小金属","time":"13:30","change":-4.5},{"name":"电子化学品","time":"14:30","change":-6.2},{"name":"非金属材料","time":"14:30","change":-5.5},{"name":"能源金属","time":"14:30","change":-5.44},{"name":"元件","time":"14:30","change":-5.27},{"name":"影视院线","time":"14:30","change":-5.16},{"name":"化学原料","time":"14:30","change":-5.13},{"name":"电池","time":"14:30","change":-5.11},{"name":"化学制品","time":"14:30","change":-5.02},{"name":"电子化学品","time":"15:00","change":-7.52},{"name":"元件","time":"15:00","change":-6.48},{"name":"非金属材料","time":"15:00","change":-6.45},{"name":"能源金属","time":"15:00","change":-6.29},{"name":"电池","time":"15:00","change":-6.02},{"name":"化学原料","time":"15:00","change":-5.84},{"name":"化学制品","time":"15:00","change":-5.69},{"name":"影视院线","time":"15:00","change":-5.68}]},"match":{"names":["深证成指","创业板指","科创50"],"values":[-3.03,-4.48,-1.6]},"limits":{"dates":["11-25","11-26","11-27","11-30","12-01","12-02","12-03","12-04"],"up":[51,65,309,170,65,83,60,37],"down":[43,5,0,0,16,0,15,57],"temps":[11,33,97,90,28,70,65,8]},"kline":{"dates":["11-09","11-10","11-11","11-12","11-13","11-16","11-17","11-18","11-19","11-20","11-23","11-24","11-25","11-26","11-27","11-30","12-01","12-02","12-03","12-04"],"data":[[3659.02,3660.79,3653.05,3679.09],[3682.04,3663.72,3660.72,3683.73],[3655.66,3680.64,3650.31,3689.65],[3673.06,3655.83,3647.44,3699.58],[3658.72,3634.35,3623.84,3669.44],[3611.54,3602.57,3586.57,3623.12],[3585.67,3584.58,3565.59,3604.98],[3596.55,3587.83,3560.45,3596.55],[3583.12,3577.62,3547.94,3584.28],[3527.3,3533.79,3500.83,3538.27],[3503.52,3538.95,3476.65,3544.6],[3567.84,3548.37,3539.01,3585.22],[3522.59,3476.47,3468.65,3526.34],[3490.14,3476.88,3455.04,3497.81],[3482.38,3606.49,3467.41,3610.72],[3600.54,3674.49,3592.51,3674.49],[3644.2,3653.22,3640.41,3667.18],[3655.25,3667.76,3649.23,3682.58],[3657.99,3664.02,3649.47,3673.76],[3685.62,3618.69,3607.62,3685.62]]},"movingAverages":[{"name":"上证指数","value":3618.69,"deviation":"-3.0%","devColor":"text-[#0ECB81]","status":"MA60 下方"},{"name":"深证成指","value":10701.06,"deviation":"-10.1%","devColor":"text-[#0ECB81]","status":"MA60 下方"},{"name":"创业板指","value":2354.09,"deviation":"-15.0%","devColor":"text-[#0ECB81]","status":"MA60 下方"},{"name":"科创50","value":1361.08,"deviation":"-2.0%","devColor":"text-[#0ECB81]","status":"MA60 下方"}],"alerts":[{"name":"白酒","change":"+2.2%","isPositive":true,"tag":"强势","desc":"走强 · 可低吸不追高","starRating":3},{"name":"银行","change":"+0.4%","isPositive":true,"tag":"强势","desc":"走强 · 可低吸不追高","starRating":3},{"name":"电子化学品","change":"-7.5%","isPositive":false,"tag":"领跌","desc":"走弱 · 规避为主","starRating":2},{"name":"元件","change":"-6.5%","isPositive":false,"tag":"领跌","desc":"走弱 · 规避为主","starRating":2}],"followUp":["次日看炸板率能否回落到 25% 以下（当日 42.2%）","盯 3 板高标能否晋级，打开空间","中位数涨幅能否转正（当日 -4.34%）","量能能否维持，不缩量是前提"],"factors":[{"name":"中位数涨幅 -4.34%，亏钱效应蔓延","impact":"high"},{"name":"炸板率 42.2%，接力资金犹豫","impact":"high"},{"name":"最高连板 3 板，高度受限","impact":"low"},{"name":"成交额 20233 亿，放量 3950 亿","impact":"med"}],"maView":{"title":"短线视角","body":"<p>当日个股涨跌幅中位数 -4.34%，亏钱效应在蔓延，先控制回撤。</p><p>炸板率 42.2%，炸板偏多，追高容易吃面。</p><p>最高连板 3 板，高度受限，空间没打开。</p><p>上证指数 MA60 乖离 -3.0%，均线下方，趋势偏弱。</p>"},"qianView":{"title":"产业链视角","body":"<p>当日领涨方向：白酒、银行、机场航运。</p><p>领跌方向：元件、电子化学品。</p><p>首尾板块差 9.8 个百分点，结构高度分化，资金在做方向切换。</p>"},"fundNote":"历史回填：主力资金数据未采集（东财 push2 限流）","streak":[{"name":"元件","change":-6.48,"streak":2,"sign":-1},{"name":"影视院线","change":-5.68,"streak":2,"sign":-1},{"name":"金属新材料","change":-5.13,"streak":2,"sign":-1},{"name":"电子化学品","change":-7.52,"streak":1,"sign":-1},{"name":"非金属材料","change":-6.45,"streak":1,"sign":-1},{"name":"能源金属","change":-6.29,"streak":1,"sign":-1},{"name":"电池","change":-6.02,"streak":1,"sign":-1},{"name":"化学原料","change":-5.84,"streak":1,"sign":-1},{"name":"化学制品","change":-5.69,"streak":1,"sign":-1},{"name":"环保设备","change":-5.54,"streak":1,"sign":-1},{"name":"小金属","change":-5.35,"streak":1,"sign":-1},{"name":"塑料制品","change":-5.14,"streak":1,"sign":-1},{"name":"白酒","change":2.23,"streak":1,"sign":1},{"name":"银行","change":0.4,"streak":1,"sign":1}],"news":{"external":[],"internal":[]}},{"date":"2026-12-07","dateLabel":"12月7日","weekday":"周一","mainTitle":"普跌，缩量，最高 4 板","subtitle":"成交 15743 亿 · 涨停 51 家 · 跌停 42 家 · 上涨 1555 家","summary":{"turnover":15743.2,"advance":1555,"decline":3887,"limitUp":51,"limitDown":42,"limitUpRate":68.92,"brokenLimit":23,"medianChange":-1.6,"bigDropCount":216,"promotion2to3":0.429,"promotion3to4":0.667},"metrics":[{"label":"成交额","value":"15743 亿","note":"缩量 4489 亿"},{"label":"涨跌家数","value":"1555 / 3887","note":"上涨占比 27.9%","bar":{"percent":28,"color":"#0ECB81"}},{"label":"涨停 / 跌停","value":"51 / 42","note":"家数"},{"label":"炸板率","value":"31.1%","note":"23 炸 / 74 触及涨停","bar":{"percent":31,"color":"#0ECB81"}},{"label":"最高连板","value":"4 板"},{"label":"中位数涨幅","value":"-1.60%","note":"样本 5577 只","valueColor":"#0ECB81"}],"scores":{"emotion":{"value":"偏冷","color":"#0ECB81","desc":"偏冷"},"signal":{"value":"防守","color":"#0ECB81","desc":"广度与接力同时走弱，控制仓位等信号"}},"temp":{"score":-15.6,"level":"次冰","meta":{"icon":"🔵","color":"#3b82f6","summary":"市场低迷，跌停占优，等待企稳信号"},"confidence":0.9,"missing":["量能"],"factors":[{"key":"breadth","label":"广度","score":-80.0,"note":"中位数涨幅 -1.60%"},{"key":"limitUp","label":"涨停","score":70.0,"note":"涨停 51 家（绝对口径，30 家为零轴）"},{"key":"broken","label":"炸板","score":-24.3,"note":"炸板率 31.1%（23 炸 / 74 触及涨停）"},{"key":"board","label":"连板","score":28.0,"note":"最高 4 板、2进3 晋级率 43%"},{"key":"limitDown","label":"跌停","score":-100,"note":"跌停 42 家、跌幅>7% 共 216 家"}]},"ladderTop":{"height":"4板","stock":"格尔软件","sector":"软件开发"},"ladderHistory":{"dates":["11-25","11-26","11-27","11-30","12-01","12-02","12-03","12-04","12-07"],"heights":[5,5,4,5,5,6,6,3,4],"stocks":["中京电子","克来机电","全筑股份","全筑股份","证通电子","证通电子","常山北明","格尔软件","格尔软件"]},"sectors":{"names":["白酒","贵金属","饮料制造","旅游及酒店","港口航运","机场航运","造纸","美容护理","黑色家电","零售","食品加工制造","保险","电子化学品","元件","军工电子","军工装备","自动化设备","影视院线","半导体","通信设备","金属新材料","光学光电子","通用设备","软件开发"],"changes":[4.29,2.49,2.49,2.32,1.84,1.66,1.63,1.4,1.26,1.15,1.05,0.99,-5.55,-4.79,-4.4,-4.38,-4.27,-3.66,-3.64,-3.58,-3.48,-3.21,-3.11,-3.01]},"sectorFunds":null,"intradaySectors":{"times":["10:00","11:00","13:30","14:30","15:00"],"sectors":[{"name":"贵金属","time":"10:00","change":3.49},{"name":"旅游及酒店","time":"10:00","change":2.87},{"name":"造纸","time":"10:00","change":2.78},{"name":"黑色家电","time":"10:00","change":2.53},{"name":"美容护理","time":"10:00","change":2.36},{"name":"医药商业","time":"10:00","change":2.26},{"name":"互联网电商","time":"10:00","change":1.84},{"name":"工业金属","time":"10:00","change":1.69},{"name":"贵金属","time":"11:00","change":3.72},{"name":"旅游及酒店","time":"11:00","change":3.08},{"name":"美容护理","time":"11:00","change":2.89},{"name":"军工装备","time":"11:00","change":-2.67},{"name":"军工电子","time":"11:00","change":-2.54},{"name":"造纸","time":"11:00","change":2.54},{"name":"元件","time":"11:00","change":-2.45},{"name":"零售","time":"11:00","change":2.29},{"name":"元件","time":"13:30","change":-5.18},{"name":"军工电子","time":"13:30","change":-4.85},{"name":"军工装备","time":"13:30","change":-4.58},{"name":"自动化设备","time":"13:30","change":-4.33},{"name":"金属新材料","time":"13:30","change":-3.67},{"name":"半导体","time":"13:30","change":-3.66},{"name":"影视院线","time":"13:30","change":-3.59},{"name":"白酒","time":"13:30","change":3.55},{"name":"元件","time":"14:30","change":-5.4},{"name":"军工电子","time":"14:30","change":-4.85},{"name":"军工装备","time":"14:30","change":-4.62},{"name":"自动化设备","time":"14:30","change":-4.57},{"name":"半导体","time":"14:30","change":-4.0},{"name":"白酒","time":"14:30","change":3.94},{"name":"影视院线","time":"14:30","change":-3.91},{"name":"金属新材料","time":"14:30","change":-3.82},{"name":"元件","time":"15:00","change":-4.79},{"name":"军工电子","time":"15:00","change":-4.4},{"name":"军工装备","time":"15:00","change":-4.38},{"name":"白酒","time":"15:00","change":4.29},{"name":"自动化设备","time":"15:00","change":-4.27},{"name":"影视院线","time":"15:00","change":-3.66},{"name":"半导体","time":"15:00","change":-3.64},{"name":"金属新材料","time":"15:00","change":-3.48}]},"match":{"names":["深证成指","创业板指","科创50"],"values":[-0.95,-2.25,-2.4]},"limits":{"dates":["11-25","11-26","11-27","11-30","12-01","12-02","12-03","12-04","12-07"],"up":[51,65,309,170,65,83,60,37,51],"down":[43,5,0,0,16,0,15,57,42],"temps":[11,33,97,90,28,70,65,8,29]},"kline":{"dates":["11-10","11-11","11-12","11-13","11-16","11-17","11-18","11-19","11-20","11-23","11-24","11-25","11-26","11-27","11-30","12-01","12-02","12-03","12-04","12-07"],"data":[[3682.04,3663.72,3660.72,3683.73],[3655.66,3680.64,3650.31,3689.65],[3673.06,3655.83,3647.44,3699.58],[3658.72,3634.35,3623.84,3669.44],[3611.54,3602.57,3586.57,3623.12],[3585.67,3584.58,3565.59,3604.98],[3596.55,3587.83,3560.45,3596.55],[3583.12,3577.62,3547.94,3584.28],[3527.3,3533.79,3500.83,3538.27],[3503.52,3538.95,3476.65,3544.6],[3567.84,3548.37,3539.01,3585.22],[3522.59,3476.47,3468.65,3526.34],[3490.14,3476.88,3455.04,3497.81],[3482.38,3606.49,3467.41,3610.72],[3600.54,3674.49,3592.51,3674.49],[3644.2,3653.22,3640.41,3667.18],[3655.25,3667.76,3649.23,3682.58],[3657.99,3664.02,3649.47,3673.76],[3685.62,3618.69,3607.62,3685.62],[3606.14,3600.62,3578.0,3622.4]]},"movingAverages":[{"name":"上证指数","value":3600.62,"deviation":"-3.3%","devColor":"text-[#0ECB81]","status":"MA60 下方"},{"name":"深证成指","value":10599.24,"deviation":"-10.5%","devColor":"text-[#0ECB81]","status":"MA60 下方"},{"name":"创业板指","value":2301.07,"deviation":"-16.4%","devColor":"text-[#0ECB81]","status":"MA60 下方"},{"name":"科创50","value":1328.37,"deviation":"-4.1%","devColor":"text-[#0ECB81]","status":"MA60 下方"}],"alerts":[{"name":"白酒","change":"+4.3%","isPositive":true,"tag":"主线","desc":"高潮 · 不追高，只减不加","starRating":5},{"name":"贵金属","change":"+2.5%","isPositive":true,"tag":"强势","desc":"走强 · 可低吸不追高","starRating":3},{"name":"饮料制造","change":"+2.5%","isPositive":true,"tag":"强势","desc":"走强 · 可低吸不追高","starRating":3},{"name":"旅游及酒店","change":"+2.3%","isPositive":true,"tag":"强势","desc":"走强 · 可低吸不追高","starRating":3},{"name":"电子化学品","change":"-5.5%","isPositive":false,"tag":"领跌","desc":"走弱 · 规避为主","starRating":2},{"name":"元件","change":"-4.8%","isPositive":false,"tag":"领跌","desc":"走弱 · 规避为主","starRating":2}],"followUp":["次日看炸板率能否回落到 25% 以下（当日 31.1%）","盯 4 板高标能否晋级，打开空间","中位数涨幅能否转正（当日 -1.60%）","量能能否维持，不缩量是前提"],"factors":[{"name":"中位数涨幅 -1.60%，亏钱效应蔓延","impact":"high"},{"name":"炸板率 31.1%，接力资金犹豫","impact":"high"},{"name":"最高连板 4 板，高度受限","impact":"low"},{"name":"成交额 15743 亿，缩量 4489 亿","impact":"med"}],"maView":{"title":"短线视角","body":"<p>当日个股涨跌幅中位数 -1.60%，亏钱效应在蔓延，先控制回撤。</p><p>炸板率 31.1%，炸板偏多，追高容易吃面。</p><p>最高连板 4 板，高度受限，空间没打开。</p><p>上证指数 MA60 乖离 -3.3%，均线下方，趋势偏弱。</p>"},"qianView":{"title":"产业链视角","body":"<p>当日领涨方向：白酒、贵金属、饮料制造。</p><p>领跌方向：元件、电子化学品。</p><p>首尾板块差 9.8 个百分点，结构高度分化，资金在做方向切换。</p>"},"fundNote":"历史回填：主力资金数据未采集（东财 push2 限流）","streak":[{"name":"元件","change":-4.79,"streak":3,"sign":-1},{"name":"影视院线","change":-3.66,"streak":3,"sign":-1},{"name":"金属新材料","change":-3.48,"streak":3,"sign":-1},{"name":"电子化学品","change":-5.55,"streak":2,"sign":-1},{"name":"白酒","change":4.29,"streak":2,"sign":1},{"name":"军工电子","change":-4.4,"streak":1,"sign":-1},{"name":"军工装备","change":-4.38,"streak":1,"sign":-1},{"name":"自动化设备","change":-4.27,"streak":1,"sign":-1},{"name":"半导体","change":-3.64,"streak":1,"sign":-1},{"name":"通信设备","change":-3.58,"streak":1,"sign":-1},{"name":"光学光电子","change":-3.21,"streak":1,"sign":-1},{"name":"通用设备","change":-3.11,"streak":1,"sign":-1},{"name":"软件开发","change":-3.01,"streak":1,"sign":-1},{"name":"贵金属","change":2.49,"streak":1,"sign":1},{"name":"饮料制造","change":2.49,"streak":1,"sign":1},{"name":"旅游及酒店","change":2.32,"streak":1,"sign":1},{"name":"港口航运","change":1.84,"streak":1,"sign":1},{"name":"机场航运","change":1.66,"streak":1,"sign":1},{"name":"造纸","change":1.63,"streak":1,"sign":1},{"name":"美容护理","change":1.4,"streak":1,"sign":1},{"name":"黑色家电","change":1.26,"streak":1,"sign":1},{"name":"零售","change":1.15,"streak":1,"sign":1},{"name":"食品加工制造","change":1.05,"streak":1,"sign":1},{"name":"保险","change":0.99,"streak":1,"sign":1}],"news":{"external":[{"title":"俄方称将采取必要措施维护在北极的利益","summary":"俄方称将采取必要措施维护在北极的利益】财联社12月7日电，俄罗斯外交部欧洲事务司司长马斯连尼科夫6日表示，美国、丹麦和格陵兰岛之间的协议加强了北约在北极地区的作用，俄方将采取必要措施维护自身在北极的...","category":"政策","time":"10:53","attention":40,"url":"https://www.cls.cn/detail/2554453"},{"title":"美国证券交易所开启“23/5”交易模式 英伟达股价下跌2.7%","summary":"美国证券交易所开启“23/5”交易模式 英伟达股价下跌2.7%】财联社12月7日电，美东时间6日21时，美国纳斯达克股票交易所和纽交所旗下电子交易所Arca正式转向“23/5”交易模式，即每周5天、...","category":"美股","time":"10:01","attention":35,"url":"https://www.cls.cn/detail/2554402"},{"title":"港股黄金股反弹 赤峰黄金涨近9%","summary":"港股黄金股反弹 赤峰黄金涨近9%】财联社12月7日电，截至发稿，赤峰黄金(06693.HK)涨8.78%，潼关黄金(00340.HK)涨7.24%，山东黄金(01787.HK)涨4.53%。消息方面...","category":"商品","time":"09:42","attention":30,"url":"https://www.cls.cn/detail/2554368"},{"title":"量子科技概念反复活跃 格尔软件6天5板","summary":"量子科技概念反复活跃 格尔软件6天5板】财联社12月7日电，量子科技概念反复活跃，格尔软件一字涨停，走出6天5板，华立股份走出2连板，神州信息走出7天4板，长虹美菱、电科网安、国芯科技等涨幅靠前。消...","category":"产业","time":"09:30","attention":35,"url":"https://www.cls.cn/detail/2554353"},{"title":"部分港股人工智能股走强 MINIMAX涨超5%","summary":"部分港股人工智能股走强 MINIMAX涨超5%】财联社12月7日电，截至发稿，MINIMAX(00100.HK)涨5.53%，极视角(06636.HK)涨2.77%，深演智能(02723.HK)涨2...","category":"产业","time":"09:26","attention":30,"url":"https://www.cls.cn/detail/2554345"},{"title":"香港恒生指数开盘涨0.29%","summary":"香港恒生指数开盘涨0.29%】财联社12月7日电，香港恒生指数开盘涨0.29%，恒生科技指数涨0.01%，Minimax涨超5%，金山软件、理想汽车、网易涨超1%。","category":"产业","time":"09:21","attention":30,"url":"https://www.cls.cn/detail/2554340"}],"internal":[{"title":"算力芯片概念局部回暖 沐曦股份涨超12%","summary":"算力芯片概念局部回暖 沐曦股份涨超12%】财联社12月7日电，算力芯片概念盘中局部回暖，沐曦股份涨超12%，此前盛视科技涨停，摩尔线程、燧原科技、华东重机、寒武纪涨幅靠前。消息面上，摩尔线程公告称，...","category":"产业","time":"11:01","attention":30,"url":"https://www.cls.cn/detail/2554461"},{"title":"【盘中宝】数据中心产业链高景气度细分领域，这类方案成为算力基建刚需，这家公司产品已服务于众多互联网头部企业","summary":"高密度算力推动该领域性能升级，这类方案成为算力基建刚需，这家公司产品已服务于众多互联网头部企业。","category":"政策","time":"11:00","attention":30,"url":"https://www.cls.cn/detail/2554455"},{"title":"猪肉概念震荡走高 邦基科技涨停","summary":"猪肉概念震荡走高 邦基科技涨停】财联社12月7日电，猪肉概念盘中震荡走高，邦基科技涨停，天康生物、立华股份、海大集团、神农集团、东瑞股份涨幅靠前。消息面上，国家统计局对全国流通领域9大类50种重要生...","category":"资讯","time":"10:46","attention":35,"url":"https://www.cls.cn/detail/2554435"},{"title":"【风口研报·公司】唯一获上百家机构扎堆调研，分析师强call公司业绩增速环比提升，中期分红后三季度继续分红，并大幅上调未来三年盈利预测","summary":"过去一周，有上百家机构对公司进行调研，是唯一调研机构数超100家的公司。公司在过去两个窗口持续分红，分析师认为公司此前对于投资者交流以及公司治理方面，均提出相应目标，并且三季度业绩增速环比提升，符合回...","category":"资讯","time":"10:38","attention":30,"url":"https://www.cls.cn/detail/2554426"},{"title":"中证协：券商要把投资者满意度与实际获得感作为检验业务成效的重要标尺","summary":"中证协：券商要把投资者满意度与实际获得感作为检验业务成效的重要标尺】财联社12月7日电，中证协近日发布了《中国证券业协会关于进一步深化证券行业文化建设与廉洁从业工作的意见》。《意见》要求，券商要将保...","category":"政策","time":"10:31","attention":45,"url":"https://www.cls.cn/detail/2554405"},{"title":"\"十五五\"时期证券业文化建设纲领文件发布 提出减少同质化无序竞争","summary":"\"十五五\"时期证券业文化建设纲领文件发布 提出减少同质化无序竞争】财联社12月7日电，中证协近日发布了《中国证券业协会关于进一步深化证券行业文化建设与廉洁从业工作的意见》，被视为“十五五”时期证券业...","category":"政策","time":"10:30","attention":40,"url":"https://www.cls.cn/detail/2554404"}]}},{"date":"2026-12-08","dateLabel":"12月8日","weekday":"周二","mainTitle":"普涨，缩量，最高 4 板","subtitle":"成交 15577 亿 · 涨停 108 家 · 跌停 4 家 · 上涨 5232 家","summary":{"turnover":15577.4,"advance":5232,"decline":312,"limitUp":108,"limitDown":4,"limitUpRate":81.2,"brokenLimit":25,"medianChange":3.41,"bigDropCount":29,"promotion2to3":0.6,"promotion3to4":0.333,"promotion4to5":0},"metrics":[{"label":"成交额","value":"15577 亿","note":"缩量 166 亿"},{"label":"涨跌家数","value":"5232 / 312","note":"上涨占比 93.8%","bar":{"percent":94,"color":"#F6465D"}},{"label":"涨停 / 跌停","value":"108 / 4","note":"家数"},{"label":"炸板率","value":"18.8%","note":"25 炸 / 133 触及涨停","bar":{"percent":19,"color":"#F6465D"}},{"label":"最高连板","value":"4 板"},{"label":"中位数涨幅","value":"+3.41%","note":"样本 5577 只","valueColor":"#F6465D"}],"scores":{"emotion":{"value":"普涨","color":"#F6465D","desc":"普涨"},"signal":{"value":"积极","color":"#F6465D","desc":"广度与接力都站得住，围绕主线做，容忍波动"}},"temp":{"score":63.6,"level":"过热","meta":{"icon":"🔴","color":"#991b1b","summary":"市场极度亢奋，涨停与连板高度共振，注意追高风险"},"confidence":0.9,"missing":["量能"],"factors":[{"key":"breadth","label":"广度","score":100,"note":"中位数涨幅 +3.41%"},{"key":"limitUp","label":"涨停","score":100,"note":"涨停 108 家（绝对口径，30 家为零轴）"},{"key":"broken","label":"炸板","score":24.8,"note":"炸板率 18.8%（25 炸 / 133 触及涨停）"},{"key":"board","label":"连板","score":52.4,"note":"最高 4 板、2进3 晋级率 60%"},{"key":"limitDown","label":"跌停","score":-19.3,"note":"跌停 4 家、跌幅>7% 共 29 家"}]},"ladderTop":{"height":"4板","stock":"电科网安","sector":"计算机设"},"ladderHistory":{"dates":["11-25","11-26","11-27","11-30","12-01","12-02","12-03","12-04","12-07","12-08"],"heights":[5,5,4,5,5,6,6,3,4,4],"stocks":["中京电子","克来机电","全筑股份","全筑股份","证通电子","证通电子","常山北明","格尔软件","格尔软件","电科网安"]},"sectors":{"names":["贵金属","金属新材料","军工电子","军工装备","电机","小金属","半导体","通用设备","自动化设备","消费电子","塑料制品","非金属材料","白酒","银行"],"changes":[6.23,6.13,5.5,5.49,4.92,4.79,4.79,4.78,4.76,4.57,4.52,4.35,-0.67,-0.25]},"sectorFunds":{"inflow":[{"name":"半导体","amount":61.68,"change":5.01},{"name":"IT服务","amount":40.63,"change":2.29},{"name":"工业金属","amount":32.07,"change":3.4},{"name":"贵金属","amount":24.66,"change":5.58},{"name":"医疗服务","amount":20.33,"change":3.39},{"name":"光学光电子","amount":20.28,"change":3.46},{"name":"通用设备","amount":19.52,"change":4.32},{"name":"文化传媒","amount":19.16,"change":3.12}],"outflow":[{"name":"银行","amount":-36.19,"change":-0.58},{"name":"白酒","amount":-5.82,"change":-1.19},{"name":"公路铁路运输","amount":-1.12,"change":0.97},{"name":"保险","amount":-0.25,"change":0.45},{"name":"纺织制造","amount":-0.17,"change":2.06}],"total":630.64,"source":"stock_board_industry_summary_ths · 13:08 行业净流入"},"intradaySectors":{"times":["10:00","11:00","13:30","14:30","15:00"],"sectors":[{"name":"贵金属","time":"10:00","change":3.46},{"name":"军工装备","time":"10:00","change":2.54},{"name":"金属新材料","time":"10:00","change":2.52},{"name":"白酒","time":"10:00","change":-2.25},{"name":"食品加工制造","time":"10:00","change":2.21},{"name":"美容护理","time":"10:00","change":2.15},{"name":"能源金属","time":"10:00","change":1.82},{"name":"风电设备","time":"10:00","change":1.81},{"name":"贵金属","time":"11:00","change":4.9},{"name":"金属新材料","time":"11:00","change":4.65},{"name":"军工装备","time":"11:00","change":3.52},{"name":"医疗服务","time":"11:00","change":3.45},{"name":"小金属","time":"11:00","change":3.36},{"name":"军工电子","time":"11:00","change":3.25},{"name":"美容护理","time":"11:00","change":3.25},{"name":"电机","time":"11:00","change":3.2},{"name":"贵金属","time":"13:30","change":5.03},{"name":"金属新材料","time":"13:30","change":4.81},{"name":"军工装备","time":"13:30","change":4.37},{"name":"军工电子","time":"13:30","change":4.02},{"name":"小金属","time":"13:30","change":3.86},{"name":"自动化设备","time":"13:30","change":3.48},{"name":"半导体","time":"13:30","change":3.47},{"name":"电机","time":"13:30","change":3.43},{"name":"贵金属","time":"14:30","change":5.82},{"name":"金属新材料","time":"14:30","change":5.8},{"name":"军工装备","time":"14:30","change":5.29},{"name":"军工电子","time":"14:30","change":5.01},{"name":"小金属","time":"14:30","change":4.56},{"name":"半导体","time":"14:30","change":4.55},{"name":"电机","time":"14:30","change":4.51},{"name":"自动化设备","time":"14:30","change":4.5},{"name":"贵金属","time":"15:00","change":6.23},{"name":"金属新材料","time":"15:00","change":6.13},{"name":"军工电子","time":"15:00","change":5.5},{"name":"军工装备","time":"15:00","change":5.49},{"name":"电机","time":"15:00","change":4.93},{"name":"小金属","time":"15:00","change":4.79},{"name":"半导体","time":"15:00","change":4.78},{"name":"自动化设备","time":"15:00","change":4.76}]},"match":{"names":["深证成指","创业板指","科创50"],"values":[1.59,1.51,2.84]},"limits":{"dates":["11-25","11-26","11-27","11-30","12-01","12-02","12-03","12-04","12-07","12-08"],"up":[51,65,309,170,65,83,60,37,51,108],"down":[43,5,0,0,16,0,15,57,42,4],"temps":[11,33,97,90,28,70,65,8,29,94]},"kline":{"dates":["11-11","11-12","11-13","11-16","11-17","11-18","11-19","11-20","11-23","11-24","11-25","11-26","11-27","11-30","12-01","12-02","12-03","12-04","12-07","12-08"],"data":[[3655.66,3680.64,3650.31,3689.65],[3673.06,3655.83,3647.44,3699.58],[3658.72,3634.35,3623.84,3669.44],[3611.54,3602.57,3586.57,3623.12],[3585.67,3584.58,3565.59,3604.98],[3596.55,3587.83,3560.45,3596.55],[3583.12,3577.62,3547.94,3584.28],[3527.3,3533.79,3500.83,3538.27],[3503.52,3538.95,3476.65,3544.6],[3567.84,3548.37,3539.01,3585.22],[3522.59,3476.47,3468.65,3526.34],[3490.14,3476.88,3455.04,3497.81],[3482.38,3606.49,3467.41,3610.72],[3600.54,3674.49,3592.51,3674.49],[3644.2,3653.22,3640.41,3667.18],[3655.25,3667.76,3649.23,3682.58],[3657.99,3664.02,3649.47,3673.76],[3685.62,3618.69,3607.62,3685.62],[3606.14,3600.62,3578,3622.4],[3600.1,3639.59,3583.17,3644.41]]},"movingAverages":[{"name":"上证指数","value":3639.59,"deviation":"-2.2%","devColor":"text-[#0ECB81]","status":"MA60 下方"},{"name":"深证成指","value":10768.18,"deviation":"-8.7%","devColor":"text-[#0ECB81]","status":"MA60 下方"},{"name":"创业板指","value":2335.84,"deviation":"-14.6%","devColor":"text-[#0ECB81]","status":"MA60 下方"},{"name":"科创50","value":1366.16,"deviation":"-1.1%","devColor":"text-[#0ECB81]","status":"MA60 下方"}],"alerts":[{"name":"贵金属","change":"+6.2%","isPositive":true,"tag":"主线","desc":"高潮 · 不追高，只减不加","starRating":5},{"name":"金属新材料","change":"+6.1%","isPositive":true,"tag":"主线","desc":"高潮 · 不追高，只减不加","starRating":5},{"name":"军工电子","change":"+5.5%","isPositive":true,"tag":"主线","desc":"高潮 · 不追高，只减不加","starRating":5},{"name":"军工装备","change":"+5.5%","isPositive":true,"tag":"主线","desc":"高潮 · 不追高，只减不加","starRating":5},{"name":"白酒","change":"-0.7%","isPositive":false,"tag":"领跌","desc":"走弱 · 规避为主","starRating":2},{"name":"银行","change":"-0.2%","isPositive":false,"tag":"领跌","desc":"走弱 · 规避为主","starRating":2}],"followUp":["次日看炸板率能否回落到 25% 以下（当日 18.8%）","盯 4 板高标能否晋级，打开空间","中位数涨幅能否转正（当日 +3.41%）","量能能否维持，不缩量是前提"],"factors":[{"name":"中位数涨幅 +3.41%，赚钱效应扩散","impact":"high"},{"name":"炸板率 18.8%，封板意愿强","impact":"med"},{"name":"最高连板 4 板，高度受限","impact":"low"},{"name":"成交额 15577 亿，缩量 166 亿","impact":"med"}],"maView":{"title":"短线视角","body":"<p>当日个股涨跌幅中位数 +3.41%，赚钱效应在扩散，可以顺着主线找承接。</p><p>炸板率 18.8%，封板意愿扎实，接力资金没撤。</p><p>最高连板 4 板，高度受限，空间没打开。</p><p>上证指数 MA60 乖离 -2.2%，均线下方，趋势偏弱。</p>"},"qianView":{"title":"产业链视角","body":"<p>当日领涨方向：贵金属、金属新材料、军工电子。</p><p>领跌方向：银行、白酒。</p><p>首尾板块差 6.9 个百分点，结构高度分化，资金在做方向切换。</p>"},"fundNote":"历史回填：主力资金数据未采集（东财 push2 限流）","streak":[{"name":"贵金属","change":6.23,"streak":2,"sign":1},{"name":"金属新材料","change":6.13,"streak":1,"sign":1},{"name":"军工电子","change":5.5,"streak":1,"sign":1},{"name":"军工装备","change":5.49,"streak":1,"sign":1},{"name":"电机","change":4.92,"streak":1,"sign":1},{"name":"小金属","change":4.79,"streak":1,"sign":1},{"name":"半导体","change":4.79,"streak":1,"sign":1},{"name":"通用设备","change":4.78,"streak":1,"sign":1},{"name":"自动化设备","change":4.76,"streak":1,"sign":1},{"name":"消费电子","change":4.57,"streak":1,"sign":1},{"name":"塑料制品","change":4.52,"streak":1,"sign":1},{"name":"非金属材料","change":4.35,"streak":1,"sign":1},{"name":"白酒","change":-0.67,"streak":1,"sign":-1},{"name":"银行","change":-0.25,"streak":1,"sign":-1}],"news":{"external":[{"title":"调查显示日本11月破产企业数量创14年来同期新高","summary":"调查显示日本11月破产企业数量创14年来同期新高】财联社12月8日电，日本东京商工调查公司12月8日公布的数据显示，11月日本全国负债额1000万日元以上的企业破产数量为892家，同比增长14.65...","category":"外汇","time":"17:32","attention":30,"url":"https://www.cls.cn/detail/2556347"},{"title":"国家药监局局长黄果会见美国药品研究与制造企业协会全球董事会主席戴福睿","summary":"国家药监局局长黄果会见美国药品研究与制造企业协会全球董事会主席戴福睿】财联社12月8日电，国家药品监督管理局局长黄果12月8日上午在京会见了美国药品研究与制造企业协会（PhRMA）全球董事会主席戴福...","category":"政策","time":"17:14","attention":40,"url":"https://www.cls.cn/detail/2556319"},{"title":"中国公民横滨遇袭 中国使馆要求日方依法严惩","summary":"中国公民横滨遇袭 中国使馆要求日方依法严惩】财联社12月8日电，中国驻日本大使馆8日就一名中国公民在横滨遇袭事件表示，已第一时间向日本当地警方提出交涉，要求日方依法严惩施暴者，切实保护在日中国公民生...","category":"资讯","time":"17:10","attention":40,"url":"https://www.cls.cn/detail/2556312"},{"title":"微软AI CEO：不追求“绝对前沿”模型 未来算力将提升1000倍","summary":"微软AI CEO：不追求“绝对前沿”模型 未来算力将提升1000倍】财联社12月8日电，微软人工智能（Microsoft AI）首席执行官最新表态，微软在人工智能模型方面稍微落后于OpenAI和An...","category":"产业","time":"16:57","attention":40,"url":"https://www.cls.cn/detail/2556293"},{"title":"世界银行下调缅甸2026/27财年经济增长预期至1%","summary":"世界银行下调缅甸2026/27财年经济增长预期至1%】财联社12月8日电，世界银行周二表示，受燃油成本上涨、通胀高企及外汇短缺影响，缅甸本财年经济预计仅增长1%。世界银行将缅甸2026/27财年经济...","category":"资讯","time":"16:47","attention":45,"url":"https://www.cls.cn/detail/2556282"},{"title":"中俄举行战略安全磋商","summary":"中俄举行战略安全磋商】2026年12月8日，中共中央政治局委员、中央外办主任王毅在北京同俄罗斯联邦安全会议秘书绍伊古共同主持中俄第二十一轮战略安全磋商，围绕涉及两国战略安全利益的重要问题进行深入讨论...","category":"资讯","time":"16:42","attention":50,"url":"https://www.cls.cn/detail/2556270"}],"internal":[{"title":"安徽省合肥汽车客运有限公司原总工程师丁金全接受审查调查","summary":"安徽省合肥汽车客运有限公司原总工程师丁金全接受审查调查】财联社12月8日电，据安徽纪检监察网，安徽省合肥汽车客运有限公司原董事、总工程师丁金全涉嫌严重违纪违法，目前正接受合肥市纪委监委纪律审查和监察...","category":"产业","time":"17:41","attention":30,"url":"https://www.cls.cn/detail/2556356"},{"title":"沪电股份：应用于1.6T交换机的产品已实现批量出货 并推进3.2T交换机配套产品预研","summary":"沪电股份：应用于1.6T交换机的产品已实现批量出货 并推进3.2T交换机配套产品预研】财联社12月8日电，沪电股份12月8日接受机构调研时表示，在高速网络交换机方面，应用于1.6T交换机的产品已实现...","category":"资讯","time":"17:39","attention":30,"url":"https://www.cls.cn/detail/2556353"},{"title":"子公司艾多沙班片将被上海暂停采购资格 九洲药业称对业绩影响有限","summary":"子公司艾多沙班片将被上海暂停采购资格 九洲药业称对业绩影响有限】财联社12月8日电，针对子公司九洲生物医药甲苯磺酸艾多沙班片将被上海市招采子系统暂停采购资格一事，九洲药业证券部回应以投资者身份致电的...","category":"产业","time":"17:34","attention":45,"url":"https://www.cls.cn/detail/2556336"},{"title":"【风口研报·公司】公司抗量子产品今年中标央企项目，目前已形成收入，并携手华为打通云上场景，全栈密码夯实基本盘；另有公司刚刚获SOFC上亿美金订单，且未来配套价值量有望进一步提升","summary":"①公司抗量子产品今年中标央企项目，目前已形成收入，并携手华为打通云上场景，全栈密码夯实基本盘；\n②SOFC产业链进入1-10放量阶段，分析师强call公司刚刚获上亿美金订单，且未来配套价值量有望进一步...","category":"资讯","time":"17:29","attention":35,"url":"https://www.cls.cn/detail/2556189"},{"title":"中基协召开第四届基金行业投资者教育专业委员会成立会议","summary":"中基协召开第四届基金行业投资者教育专业委员会成立会议】财联社12月8日电，中国证券投资基金业协会第四届基金行业投资者教育专业委员会成立会议近日在北京召开。会议强调，共识已经形成，关键在落实。新一届投...","category":"产业","time":"17:27","attention":50,"url":"https://www.cls.cn/detail/2556337"},{"title":"先惠技术：自7月17日至今 累计与宁德时代方面签订13.48亿元销售合同","summary":"先惠技术：自7月17日至今 累计与宁德时代方面签订13.48亿元销售合同】财联社12月8日电，先惠技术(688155.SH)公告称，自2026年7月17日起至本公告披露日，公司及控股子公司福建东恒累...","category":"政策","time":"17:19","attention":30,"url":"https://www.cls.cn/detail/2556324"}]}}],"schedule":[{"date":"2026-12-10","time":"09:30","title":"中国 11 月社会消费品零售总额公布","description":"关注消费复苏斜率，社零同比前值 +4.8%","importance":"high"},{"date":"2026-12-10","time":"20:30","title":"美国 11 月 CPI 公布","description":"市场关注通胀粘性，影响美联储 12 月议息节奏","importance":"high"},{"date":"2026-12-17","time":"14:00","title":"美联储 12 月利率决议","description":"点阵图与鲍威尔发布会是核心看点，关注降息路径指引","importance":"high"},{"date":"2026-12-17","time":"全天","title":"中央经济工作会议（预计）","description":"定调明年宏观政策，关注财政与产业政策表述","importance":"medium"}],"generated":"2026-12-17 10:55"};
+const reports = DATA.reports.slice().sort((a,b)=> a.date < b.date ? -1 : 1);
+const UP = '#FF3B30', DOWN = '#34C759', GOLD = '#F59E0B', PRIMARY = '#0066CC';
+const GRID = '#F1F3F5', AXIS = '#9CA3AF';
+let cur = reports.length - 1;
+
+const $ = id => document.getElementById(id);
+const esc = s => String(s==null?'':s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const nf = (v,d=0)=> Number(v).toLocaleString('zh-CN',{minimumFractionDigits:d,maximumFractionDigits:d});
+const pct = (v,d=2)=> (v>0?'+':'') + Number(v).toFixed(d) + '%';
+const colorOf = v => v > 0 ? UP : v < 0 ? DOWN : AXIS;
+const tip = $('tip');
+
+function showTip(html, x, y){
+  tip.innerHTML = html; tip.style.opacity = 1;
+  const r = tip.getBoundingClientRect();
+  let left = x + 12, top = y - r.height - 10;
+  if(left + r.width > innerWidth - 8) left = x - r.width - 12;
+  if(top < 8) top = y + 14;
+  tip.style.left = left + 'px'; tip.style.top = top + 'px';
+}
+function hideTip(){ tip.style.opacity = 0; }
+
+/* ---------------- hero ---------------- */
+function renderHero(r){
+  const [y, m, d] = r.date.split('-');
+  $('hero').innerHTML = `
+    <div class="ym">${y}年${Number(m)}月</div>
+    <div class="day">${Number(d)}</div>
+    <div class="wk">${esc(r.weekday)}</div>
+    <h1>${esc(r.mainTitle)}</h1>
+    <p class="sub-line">${esc(r.subtitle)}</p>
+    <p class="note">声明：本页仅为本人的股市思考历程，非荐股，请勿跟票。</p>`;
+}
+
+/* ---------------- temperature ---------------- */
+const G_MIN = -60, G_MAX = 80;
+function renderTemp(r){
+  const t = r.temp;
+  if(!t){ $('gauge').innerHTML = '<div class="empty">温度无法计算</div>'; return; }
+  const H = 186, W = 108, barX = 74, barW = 24, barH = 168, top = 9;
+  const pos = v => top + (G_MAX - v) / (G_MAX - G_MIN) * barH;
+  const marks = [75,50,25,0,-25,-50];
+  let ticks = '';
+  marks.forEach(v=>{
+    const y = pos(v);
+    ticks += `<text x="${barX-10}" y="${y+3.5}" fill="${AXIS}" font-size="10" text-anchor="end">${v>0?'+':''}${v}°</text>`;
+    ticks += `<line x1="${barX-4}" y1="${y}" x2="${barX}" y2="${y}" stroke="#E5E7EB" stroke-width="1"/>`;
+  });
+  const yv = pos(t.score);
+  $('gauge').innerHTML = `
+    <svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">
+      <defs>
+        <linearGradient id="gaugeGrad" x1="0" y1="1" x2="0" y2="0">
+          <stop offset="0" stop-color="#1E40AF"/>
+          <stop offset=".22" stop-color="#3B82F6"/>
+          <stop offset=".45" stop-color="#22C55E"/>
+          <stop offset=".66" stop-color="#EAB308"/>
+          <stop offset=".85" stop-color="#EF4444"/>
+          <stop offset="1" stop-color="#991B1B"/>
+        </linearGradient>
+      </defs>
+      <rect x="${barX}" y="${top}" width="${barW}" height="${barH}" rx="12" fill="url(#gaugeGrad)"/>
+      ${ticks}
+      <line x1="${barX-3}" y1="${yv}" x2="${barX+barW+3}" y2="${yv}" stroke="#fff" stroke-width="3" stroke-linecap="round"/>
+      <line x1="${barX-3}" y1="${yv}" x2="${barX+barW+3}" y2="${yv}" stroke="${t.meta.color}" stroke-width="1" stroke-linecap="round"/>
+    </svg>
+    <div>
+      <div class="val"><b style="color:${t.meta.color}">${t.score}°</b></div>
+      <div class="lvl" style="color:${t.meta.color}">${t.meta.icon} ${t.level}</div>
+    </div>`;
+
+  // 涨跌停 + 温度 组合图（近 7 日）
+  const dates = (r.limits.dates || []).slice(-7);
+  const idxMap = {};
+  reports.forEach((x,i)=> idxMap[x.date.slice(5)] = i);
+  const ups = (r.limits.up || []).slice(-7);
+  const downs = (r.limits.down || []).slice(-7);
+  const temps = dates.map(d => {
+    const i = idxMap[d];
+    return i != null && reports[i].temp ? reports[i].temp.score : null;
+  });
+  const el = $('temp-chart');
+  const W2 = Math.max(el.clientWidth || 420, 300), H2 = 200;
+  const pl = 34, pr = 34, pt = 30, pb = 26;
+  const plotW = W2 - pl - pr, plotH = H2 - pt - pb;
+  const maxBar = Math.max(...ups, 1);
+  const yBar = v => pt + plotH - v / (maxBar * 1.25) * plotH;
+  const tMin = -100, tMax = 100; // v2 温度范围 -100~100，低温日（如 -47.6°）不会被裁出图外
+  const yT = v => pt + plotH - (v - tMin) / (tMax - tMin) * plotH;
+  const step = plotW / Math.max(1, dates.length);
+  const bw = Math.min(15, step * 0.26);
+
+  let grid = '', bars = '', labels = '', hits = '';
+  [0, .25, .5, .75, 1].forEach(f=>{
+    const y = pt + plotH * f;
+    grid += `<line x1="${pl}" y1="${y}" x2="${W2-pr}" y2="${y}" stroke="${GRID}" stroke-width="1"/>`;
+    grid += `<text x="${pl-6}" y="${y+3.5}" fill="${AXIS}" font-size="9.5" text-anchor="end">${Math.round(maxBar*1.25*(1-f))}</text>`;
+    const tv = Math.round(tMax - (tMax-tMin)*f);
+    grid += `<text x="${W2-pr+6}" y="${y+3.5}" fill="${GOLD}" font-size="9.5">${tv}</text>`;
+  });
+  dates.forEach((d,i)=>{
+    const cx = pl + step*i + step/2;
+    const uh = pt + plotH - yBar(ups[i]||0);
+    const dh = pt + plotH - yBar(downs[i]||0);
+    bars += `<rect x="${(cx-bw-2).toFixed(1)}" y="${yBar(ups[i]||0).toFixed(1)}" width="${bw}" height="${Math.max(1,uh).toFixed(1)}" rx="2" fill="${UP}"/>`;
+    bars += `<rect x="${(cx+2).toFixed(1)}" y="${yBar(downs[i]||0).toFixed(1)}" width="${bw}" height="${Math.max(1,dh).toFixed(1)}" rx="2" fill="${DOWN}"/>`;
+    labels += `<text x="${cx.toFixed(1)}" y="${H2-8}" fill="${AXIS}" font-size="9.5" text-anchor="middle">${esc(d)}</text>`;
+    hits += `<rect x="${(pl+step*i).toFixed(1)}" y="${pt}" width="${step.toFixed(1)}" height="${plotH}" fill="transparent" data-i="${i}"/>`;
+  });
+  let line = '', dots = '';
+  temps.forEach((v,i)=>{
+    if(v == null) return;
+    const x = pl + step*i + step/2, y = yT(v);
+    line += (line ? 'L' : 'M') + x.toFixed(1) + ' ' + y.toFixed(1) + ' ';
+    dots += `<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="2.6" fill="${GOLD}"/>`;
+  });
+  el.innerHTML = `
+    <div style="display:flex;align-items:center;gap:14px;font-size:10.5px;color:var(--cap);margin-bottom:2px">
+      <span style="display:inline-flex;align-items:center;gap:5px"><i style="width:8px;height:8px;border-radius:2px;background:${UP};display:inline-block"></i>涨停</span>
+      <span style="display:inline-flex;align-items:center;gap:5px"><i style="width:8px;height:8px;border-radius:2px;background:${DOWN};display:inline-block"></i>跌停</span>
+      <span style="margin-left:auto;display:inline-flex;align-items:center;gap:5px;color:${GOLD}">
+        <i style="width:12px;border-top:2px dashed ${GOLD};display:inline-block"></i>情绪温度 <span style="color:var(--lab)">温度</span>
+      </span>
+    </div>
+    <svg width="${W2}" height="${H2}" viewBox="0 0 ${W2} ${H2}" style="display:block">
+      ${grid}${bars}
+      <path d="${line}" fill="none" stroke="${GOLD}" stroke-width="1.8" stroke-dasharray="4 3"/>
+      ${dots}${labels}${hits}
+    </svg>`;
+  el.querySelectorAll('.hit, rect[data-i]').forEach(rect=>{
+    rect.addEventListener('mousemove', ev=>{
+      const i = Number(rect.dataset.i);
+      showTip(`<div style="font-size:10.5px;color:#9CA3AF;margin-bottom:4px">${esc(dates[i])}</div>
+        <div class="r"><span>涨停</span><b style="color:${UP}">${ups[i]||0}</b></div>
+        <div class="r"><span>跌停</span><b style="color:${DOWN}">${downs[i]||0}</b></div>
+        ${temps[i]!=null?`<div class="r"><span>温度</span><b>${temps[i]}°</b></div>`:''}`,
+        ev.clientX, ev.clientY);
+    });
+    rect.addEventListener('mouseleave', hideTip);
+  });
+
+  const parts = t.factors.map(f=>`${f.label} <b>${f.score>0?'+':''}${f.score}</b>`).join('、');
+  let html = `<span class="dot"></span>情绪温度 <b>${t.score}°，处于${t.level}区间${t.meta.icon}</b>（${t.meta.summary}）。分项：${parts}。`;
+  if(t.confidence < 1){
+    html += `<br><b>置信度 ${Math.round(t.confidence*100)}%</b>，缺失因子：${t.missing.join('、')}。补齐前不应作为仓位依据。`;
+  }
+  $('temp-tip').innerHTML = html;
+  $('temp-sub').textContent = `六因子 · v2 口径`;
+}
+
+/* ---------------- KPI ---------------- */
+function renderKpis(r){
+  const s = r.summary || {};
+  const tv = s.turnover ? (s.turnover/10000).toFixed(2) : '—';
+  const items = [
+    ['涨停家数', s.limitUp==null?'—':nf(s.limitUp), '', UP],
+    ['跌停家数', s.limitDown==null?'—':nf(s.limitDown), '', DOWN],
+    ['上涨家数', s.advance==null?'—':nf(s.advance), '', UP],
+    ['下跌家数', s.decline==null?'—':nf(s.decline), '', DOWN],
+    ['成交量', tv, '万亿', '#111827'],
+  ];
+  $('kpis').innerHTML = items.map(([k,v,u,c])=>`
+    <div class="kpi"><div class="k">${k}</div>
+      <div class="v" style="color:${c}">${v}${u?`<span class="u">${u}</span>`:''}</div></div>`).join('');
+}
+
+/* ---------------- metrics ---------------- */
+function renderMetrics(r){
+  const m = r.metrics || [];
+  $('mets').innerHTML = m.map(x=>{
+    let v = esc(x.value);
+    if(/^\s*[\d,.]+\s*\/\s*[\d,.]+\s*$/.test(x.value)){
+      const [a,b] = x.value.split('/').map(t=>t.trim());
+      v = `<span style="color:${UP}">${esc(a)}</span><span style="color:#D1D5DB"> / </span><span style="color:${DOWN}">${esc(b)}</span>`;
+    }
+    const bar = x.bar ? `<div class="bar"><i style="width:${Math.min(100,x.bar.percent)}%;background:${x.bar.color||UP}"></i></div>` : '';
+    return `<div class="met"><div class="k">${esc(x.label)}</div>
+      <div class="v" style="${x.valueColor?`color:${x.valueColor}`:''}">${v}</div>
+      <div class="n">${esc(x.note||'')}</div>${bar}</div>`;
+  }).join('');
+}
+
+/* ---------------- news ---------------- */
+function renderNews(list, el){
+  if(!list || !list.length){ el.innerHTML = '<div class="empty">当日无采集数据</div>'; return; }
+  el.innerHTML = list.map(x=>`
+    <div class="news-item">
+      <span class="b"></span>
+      <div>
+        <div class="news-t">${esc(x.title)}</div>
+        ${x.summary?`<div class="news-s">${esc(x.summary)}</div>`:''}
+        <div class="news-f"><span>${esc(x.time)}</span>${x.category?`<span class="tag">${esc(x.category)}</span>`:''}</div>
+      </div>
+    </div>`).join('');
+}
+
+/* ---------------- ladder chart ---------------- */
+function renderLadder(r){
+  const lh = r.ladderHistory || {};
+  const dates = (lh.dates || []).slice(-7);
+  const heights = (lh.heights || []).slice(-7);
+  const stocks = (lh.stocks || []).slice(-7);
+  const el = $('ladder-chart');
+  if(!dates.length){ el.innerHTML = '<div class="empty">无连板历史</div>'; return; }
+  const W = Math.max(el.clientWidth || 700, 320), H = 190;
+  const pl = 30, pr = 20, pt = 26, pb = 26;
+  const plotW = W - pl - pr, plotH = H - pt - pb;
+  const maxH = Math.max(...heights, 6) + 1;
+  const y = v => pt + plotH - v / maxH * plotH;
+  const step = plotW / Math.max(1, dates.length - 1);
+  const pts = heights.map((v,i)=>[pl + step*i, y(v)]);
+  const line = pts.map((p,i)=>(i?'L':'M')+p[0].toFixed(1)+' '+p[1].toFixed(1)).join(' ');
+  const area = `${line} L ${pts[pts.length-1][0].toFixed(1)} ${pt+plotH} L ${pts[0][0].toFixed(1)} ${pt+plotH} Z`;
+  let grid = '', labels = '', dots = '';
+  [0,2,4,6,8].filter(v=>v<=maxH).forEach(v=>{
+    const yy = y(v);
+    grid += `<line x1="${pl}" y1="${yy.toFixed(1)}" x2="${W-pr}" y2="${yy.toFixed(1)}" stroke="${GRID}"/>`;
+    grid += `<text x="${pl-6}" y="${(yy+3.5).toFixed(1)}" fill="${AXIS}" font-size="9.5" text-anchor="end">${v}</text>`;
+  });
+  dates.forEach((d,i)=>{
+    labels += `<text x="${(pl+step*i).toFixed(1)}" y="${H-8}" fill="${AXIS}" font-size="9.5" text-anchor="middle">${esc(d)}</text>`;
+  });
+  pts.forEach((p,i)=>{
+    dots += `<circle cx="${p[0].toFixed(1)}" cy="${p[1].toFixed(1)}" r="3" fill="#fff" stroke="${GOLD}" stroke-width="2"/>`;
+    dots += `<text x="${p[0].toFixed(1)}" y="${(p[1]-10).toFixed(1)}" fill="${GOLD}" font-size="10.5" font-weight="600" text-anchor="middle">${heights[i]}板</text>`;
+    dots += `<circle cx="${p[0].toFixed(1)}" cy="${p[1].toFixed(1)}" r="10" fill="transparent" data-d="${esc(dates[i])}" data-h="${heights[i]}" data-s="${esc(stocks[i]||'')}"/>`;
+  });
+  el.innerHTML = `<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" style="display:block">
+    <defs><linearGradient id="lg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="${GOLD}" stop-opacity=".22"/>
+      <stop offset="1" stop-color="${GOLD}" stop-opacity="0"/>
+    </linearGradient></defs>
+    ${grid}
+    <path d="${area}" fill="url(#lg)"/>
+    <path d="${line}" fill="none" stroke="${GOLD}" stroke-width="1.8"/>
+    ${dots}${labels}
+  </svg>`;
+  el.querySelectorAll('circle[data-d]').forEach(c=>{
+    c.addEventListener('mousemove', ev=>showTip(
+      `<div style="font-size:10.5px;color:#9CA3AF;margin-bottom:3px">${c.dataset.d}</div>
+       <div class="r"><span>最高板</span><b>${c.dataset.h} 板</b></div>
+       <div class="r"><span>龙头</span><b>${esc(c.dataset.s)}</b></div>`, ev.clientX, ev.clientY));
+    c.addEventListener('mouseleave', hideTip);
+  });
+
+  const top = r.ladderTop || {};
+  const max = Math.max(...heights), min = Math.min(...heights);
+  $('ladder-note').innerHTML =
+    `当前最高连板 <b style="color:var(--t1)">${top.height || '—'}</b>（${esc(top.stock||'—')}，${esc(top.sector||'')}）。` +
+    `近 7 个交易日最高板在 <b>${min}–${max} 板</b>之间，${max===heights[heights.length-1]?'当日处于区间上沿':'当日未创区间新高'}。`;
+}
+
+/* ---------------- streak ---------------- */
+function renderStreak(r){
+  const list = r.streak || [];
+  const alerts = r.alerts || [];
+  const tagOf = n => (alerts.find(a=>a.name===n) || {});
+  if(!list.length){ $('streak').innerHTML = '<div class="empty">无板块数据</div>'; return; }
+  $('streak-sub').textContent = `连续天数 · 当日涨幅`;
+  $('streak').innerHTML = list.map(x=>{
+    const a = tagOf(x.name);
+    const col = x.sign > 0 ? UP : DOWN;
+    const dots = Array.from({length: Math.min(x.streak,5)}).map(()=>`<i style="background:${col}"></i>`).join('');
+    const stars = a.starRating ? `<span class="stars">${'★'.repeat(a.starRating)}<span style="color:#E5E7EB">${'★'.repeat(5-a.starRating)}</span></span>` : '';
+    return `<div class="st-row">
+      <span class="st-dot" style="background:${col}"></span>
+      <span><span class="st-name">${esc(x.name)}</span>
+        <span class="st-meta">连续 ${x.streak} 日</span><span class="st-days">${dots}</span>
+        ${a.tag?`<span class="tag" style="margin-left:8px">${esc(a.tag)}</span>`:''}</span>
+      <span class="st-r"><span style="color:${col};font-weight:600">${pct(x.change)}</span>${stars}</span>
+    </div>`;
+  }).join('');
+}
+
+/* ---------------- intraday bubbles ---------------- */
+function renderIntraday(r){
+  const d = r.intradaySectors || {};
+  const times = d.times || [];
+  const items = d.sectors || [];
+  const el = $('intraday');
+  if(!times.length || !items.length){ el.innerHTML = '<div class="empty">当日分时板块序列为空</div>'; return; }
+  const W = Math.max(el.clientWidth || 340, 280), H = 230;
+  const pl = 30, pr = 10, pt = 18, pb = 26;
+  const plotW = W - pl - pr, plotH = H - pt - pb;
+  const vals = items.map(x=>x.change);
+  const lo = Math.min(...vals, 0) - 1, hi = Math.max(...vals, 0) + 1;
+  const y = v => pt + (hi - v) / (hi - lo) * plotH;
+  const xOf = t => pl + (times.indexOf(t) + .5) / times.length * plotW;
+  let grid = '', axis = '', bubbles = '';
+  [hi, 0, lo].forEach(v=>{
+    const yy = y(v);
+    grid += `<line x1="${pl}" y1="${yy.toFixed(1)}" x2="${W-pr}" y2="${yy.toFixed(1)}" stroke="${v===0?'#D1D5DB':GRID}" ${v===0?'stroke-dasharray="3 3"':''}/>`;
+    grid += `<text x="${pl-6}" y="${(yy+3.5).toFixed(1)}" fill="${AXIS}" font-size="9.5" text-anchor="end">${Math.round(v)}%</text>`;
+  });
+  times.forEach(t=>{
+    axis += `<text x="${xOf(t).toFixed(1)}" y="${H-8}" fill="${AXIS}" font-size="9.5" text-anchor="middle">${esc(t)}</text>`;
+  });
+  items.forEach(x=>{
+    const cx = xOf(x.time), cy = y(x.change);
+    const rr = Math.min(11, 3.5 + Math.abs(x.change) * 1.3);
+    bubbles += `<circle cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="${rr.toFixed(1)}" fill="${colorOf(x.change)}" fill-opacity=".22" stroke="${colorOf(x.change)}" stroke-width="1.4"/>`;
+  });
+  // 首/中/尾三个时点标注最强板块，避免标签互相压
+  [times[0], times[Math.floor(times.length/2)], times[times.length-1]].forEach(t=>{
+    if(!t) return;
+    const arr = items.filter(x=>x.time===t);
+    if(!arr.length) return;
+    const best = arr.reduce((a,b)=> Math.abs(b.change) > Math.abs(a.change) ? b : a);
+    const rr = Math.min(11, 3.5 + Math.abs(best.change) * 1.3);
+    bubbles += `<text x="${(xOf(t)+rr+4).toFixed(1)}" y="${(y(best.change)+3).toFixed(1)}" fill="${colorOf(best.change)}" font-size="9" text-anchor="start">${esc(best.name)}</text>`;
+  });
+  el.innerHTML = `<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" style="display:block">${grid}${bubbles}${axis}</svg>`;
+}
+
+/* ---------------- sector rank ---------------- */
+function renderRank(r){
+  const s = r.sectors || {};
+  const el = $('rank');
+  if(!s.names || !s.names.length){ el.innerHTML = '<div class="empty">无板块数据</div>'; return; }
+  const all = s.names.map((n,i)=>({n, v: s.changes[i]})).filter(x=>typeof x.v==='number' && isFinite(x.v));
+  const LIMIT = 6;
+  const rise = all.filter(x=>x.v>0).sort((a,b)=>b.v-a.v).slice(0,LIMIT);
+  const fall = all.filter(x=>x.v<0).sort((a,b)=>a.v-b.v).slice(0,LIMIT);
+  const W = Math.max(el.clientWidth || 340, 280);
+  const rowH = 22, labelW = 84, valW = 54, headH = 22;
+  const plotL = labelW, plotR = W - valW, plotW = Math.max(20, plotR - plotL);
+  function board(title, list, color, mt){
+    if(!list.length){
+      return `<div style="margin-top:${mt}px"><div style="font-size:11.5px;font-weight:600;color:${color}">${title}</div>`+
+        `<div style="font-size:11px;color:var(--lab);padding:10px 0 4px">当日无${title.indexOf('涨')>=0?'上涨':'下跌'}板块</div></div>`;
+    }
+    const max = Math.max(...list.map(x=>Math.abs(x.v)));
+    const H = headH + list.length*rowH + 4;
+    let rows = '';
+    list.forEach((it,i)=>{
+      const yy = headH + i*rowH;
+      const w = Math.abs(it.v)/max*plotW;
+      rows += `<rect x="${plotL}" y="${(yy+5).toFixed(1)}" width="${Math.max(2,w).toFixed(1)}" height="12" rx="2" fill="${color}" opacity=".92"/>`;
+      rows += `<text x="${(plotL-8).toFixed(1)}" y="${(yy+15).toFixed(1)}" fill="#6B7280" font-size="10.5" text-anchor="end">${esc(it.n)}</text>`;
+      rows += `<text x="${(plotL+w+6).toFixed(1)}" y="${(yy+15).toFixed(1)}" fill="${color}" font-size="10.5">${pct(it.v)}</text>`;
+    });
+    return `<div style="margin-top:${mt}px"><div style="font-size:11.5px;font-weight:600;color:${color}">${title}<span style="float:right;font-weight:400;color:var(--lab)">${list.length} 个板块</span></div>`+
+      `<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" style="display:block">${rows}</svg></div>`;
+  }
+  el.innerHTML = board('涨幅榜', rise, UP, 0) + board('跌幅榜', fall, DOWN, 14);
+}
+
+/* ---------------- funds ---------------- */
+function renderFunds(r){
+  const f = r.sectorFunds;
+  const el = $('funds');
+  if(!f){ el.innerHTML = '<div class="empty">当日未采集板块资金</div>'; $('funds-sub').textContent='未采集'; return; }
+  $('funds-sub').textContent = f.total != null ? `合计 ${nf(f.total,1)} 亿` : '';
+  const items = [...(f.inflow||[]).slice(0,7), ...(f.outflow||[]).slice(0,5)];
+  const W = Math.max(el.clientWidth || 340, 280), H = 250;
+  const pl = 30, pr = 8, pt = 14, pb = 74;
+  const plotW = W - pl - pr, plotH = H - pt - pb;
+  const maxPos = Math.max(...items.filter(x=>x.amount>0).map(x=>x.amount), 1);
+  const maxNeg = Math.max(...items.filter(x=>x.amount<0).map(x=>-x.amount), 1);
+  const topH = plotH * maxPos / (maxPos + maxNeg);
+  const botH = plotH - topH;
+  const y0 = pt + topH;
+  const step = plotW / items.length;
+  const bw = Math.min(18, step * .6);
+  let bars = '', labels = '', grid = '';
+  items.forEach((x,i)=>{
+    const cx = pl + step*i + step/2;
+    const up = x.amount >= 0;
+    const h = Math.max(1, Math.abs(x.amount) / (up ? maxPos : maxNeg) * (up ? topH : botH));
+    bars += `<rect x="${(cx-bw/2).toFixed(1)}" y="${(up ? y0-h : y0).toFixed(1)}" width="${bw.toFixed(1)}" height="${h.toFixed(1)}" rx="2" fill="${up?UP:DOWN}" opacity=".92"/>`;
+    labels += `<text x="${cx.toFixed(1)}" y="${(H-8).toFixed(1)}" fill="#9CA3AF" font-size="9" text-anchor="start" transform="rotate(-90 ${cx.toFixed(1)} ${(H-8).toFixed(1)})">${esc(x.name)}</text>`;
+  });
+  [maxPos, 0, -maxNeg].forEach(v=>{
+    const yy = v > 0 ? pt : v < 0 ? pt + plotH : y0;
+    grid += `<line x1="${pl}" y1="${yy.toFixed(1)}" x2="${W-pr}" y2="${yy.toFixed(1)}" stroke="${v===0?'#E5E7EB':GRID}"/>`;
+    grid += `<text x="${pl-5}" y="${(yy+3.5).toFixed(1)}" fill="${AXIS}" font-size="9" text-anchor="end">${Math.round(v)}</text>`;
+  });
+  el.innerHTML = `<div style="font-size:10.5px;color:var(--lab);margin-bottom:4px">净流入 / 净流出 · 亿元</div>
+    <svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" style="display:block">${grid}${bars}${labels}</svg>`;
+}
+
+/* ---------------- index bars ---------------- */
+function renderIndex(r){
+  const m = r.match || {};
+  const el = $('index');
+  const names = m.names || [], vals = m.values || [];
+  if(!names.length){ el.innerHTML = '<div class="empty">无指数对比数据</div>'; return; }
+  const W = Math.max(el.clientWidth || 340, 280);
+  const rowH = 38, pt = 10, labelW = 64, valW = 52;
+  const H = pt + names.length*rowH + 20;
+  const plotL = labelW, plotR = W - valW;
+  const maxAbs = Math.max(...vals.map(Math.abs), 1);
+  const zero = plotL;
+  const scale = (plotR - plotL) / maxAbs;
+  let rows = '', axis = '';
+  names.forEach((n,i)=>{
+    const yy = pt + i*rowH, v = vals[i];
+    const w = Math.abs(v) * scale;
+    rows += `<text x="${plotL-8}" y="${(yy+16).toFixed(1)}" fill="#6B7280" font-size="10.5" text-anchor="end">${esc(n)}</text>`;
+    rows += `<rect x="${zero}" y="${(yy+5).toFixed(1)}" width="${Math.max(1,w).toFixed(1)}" height="14" rx="2" fill="${colorOf(v)}" opacity=".92"/>`;
+    rows += `<text x="${(zero+w+6).toFixed(1)}" y="${(yy+16).toFixed(1)}" fill="${colorOf(v)}" font-size="10.5">${pct(v)}</text>`;
+  });
+  axis = `<text x="${zero}" y="${H-6}" fill="${AXIS}" font-size="9">0</text>
+    <text x="${plotR}" y="${H-6}" fill="${AXIS}" font-size="9" text-anchor="end">+${maxAbs.toFixed(1)}%</text>`;
+  el.innerHTML = `<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" style="display:block">
+    <line x1="${zero}" y1="${pt}" x2="${zero}" y2="${H-16}" stroke="#E5E7EB"/>${rows}${axis}</svg>`;
+}
+
+/* ---------------- kline ---------------- */
+function renderKline(r){
+  const k = r.kline || {};
+  const el = $('kline');
+  if(!k.dates || !k.dates.length){ el.innerHTML = '<div class="empty">无 K 线数据</div>'; return; }
+  const W = Math.max(el.clientWidth || 700, 320), H = 260;
+  const pl = 6, pr = 46, pt = 14, pb = 24;
+  const plotW = W - pl - pr, plotH = H - pt - pb;
+  const lo = Math.min(...k.data.map(d=>d[2])), hi = Math.max(...k.data.map(d=>d[3]));
+  const span = (hi - lo) || 1;
+  const y = v => pt + 6 + (hi - v) / span * (plotH - 12);
+  const step = plotW / k.data.length;
+  const bw = Math.max(3, Math.min(11, step * .62));
+  let grid = '', body = '', labels = '';
+  for(let i=0;i<=4;i++){
+    const v = lo + span*i/4, yy = y(v);
+    grid += `<line x1="${pl}" y1="${yy.toFixed(1)}" x2="${W-pr}" y2="${yy.toFixed(1)}" stroke="${GRID}"/>`;
+    grid += `<text x="${W-pr+6}" y="${(yy+3.5).toFixed(1)}" fill="${AXIS}" font-size="9.5">${v.toFixed(0)}</text>`;
+  }
+  const closes = k.data.map(d=>d[1]);
+  const ma = (n) => closes.map((_,i)=> i<n-1 ? null : closes.slice(i-n+1,i+1).reduce((a,b)=>a+b,0)/n);
+  const ma5 = ma(5), ma10 = ma(10);
+  const path = (arr) => arr.map((v,i)=> v==null?null:(pl+step*i+step/2).toFixed(1)+' '+y(v).toFixed(1))
+    .filter(Boolean).map((p,i)=> (i?'L':'M')+p).join(' ');
+  const every = Math.ceil(k.data.length/6);
+  k.data.forEach((d,i)=>{
+    const [o,c,l,h] = d;
+    const cx = pl + step*i + step/2, col = c>=o ? UP : DOWN;
+    const top = Math.min(y(o), y(c)), hh = Math.max(1.5, Math.abs(y(c)-y(o)));
+    body += `<line x1="${cx.toFixed(1)}" y1="${y(h).toFixed(1)}" x2="${cx.toFixed(1)}" y2="${y(l).toFixed(1)}" stroke="${col}" stroke-width="1"/>`;
+    body += `<rect x="${(cx-bw/2).toFixed(1)}" y="${top.toFixed(1)}" width="${bw.toFixed(1)}" height="${hh.toFixed(1)}" rx="1" fill="${col}"/>`;
+    if(i%every===0 || i===k.data.length-1)
+      labels += `<text x="${cx.toFixed(1)}" y="${H-8}" fill="${AXIS}" font-size="9.5" text-anchor="middle">${esc(k.dates[i])}</text>`;
+  });
+  el.innerHTML = `
+    <div style="display:flex;gap:16px;font-size:10.5px;color:var(--cap);margin-bottom:2px">
+      <span style="display:inline-flex;align-items:center;gap:5px"><i style="width:8px;height:8px;border-radius:2px;background:${UP};display:inline-block"></i>阳线</span>
+      <span style="display:inline-flex;align-items:center;gap:5px"><i style="width:8px;height:8px;border-radius:2px;background:${DOWN};display:inline-block"></i>阴线</span>
+      <span style="display:inline-flex;align-items:center;gap:5px"><i style="width:12px;border-top:2px solid #F59E0B;display:inline-block"></i>MA5</span>
+      <span style="display:inline-flex;align-items:center;gap:5px"><i style="width:12px;border-top:2px solid #0066CC;display:inline-block"></i>MA10</span>
+    </div>
+    <svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" style="display:block">
+      ${grid}${body}
+      <path d="${path(ma5)}" fill="none" stroke="#F59E0B" stroke-width="1.3"/>
+      <path d="${path(ma10)}" fill="none" stroke="#0066CC" stroke-width="1.3"/>
+      ${labels}
+    </svg>`;
+  const last = k.data[k.data.length-1];
+  $('kline-sub').textContent = `收盘 ${last[1].toFixed(2)} · ${pct((last[1]-last[0])/last[0]*100)}`;
+}
+
+/* ---------------- bias ---------------- */
+function renderBias(r){
+  const rows = r.movingAverages || [];
+  if(!rows.length){ $('bias').innerHTML = '<div class="empty">无均线数据</div>'; return; }
+  $('bias').innerHTML = `<table class="bias">
+    <thead><tr><th>指数</th><th>收盘</th><th>乖离</th><th>状态</th></tr></thead>
+    <tbody>${rows.map(x=>{
+      const neg = String(x.deviation).startsWith('-');
+      return `<tr><td>${esc(x.name)}</td>
+        <td class="n">${nf(x.value,2)}</td>
+        <td class="n" style="color:${neg?DOWN:UP};font-weight:600">${esc(x.deviation)}</td>
+        <td style="color:var(--lab)">${esc(x.status)}</td></tr>`;
+    }).join('')}</tbody></table>`;
+}
+
+/* ---------------- follow up ---------------- */
+function renderFollow(r){
+  const f = r.followUp || [];
+  $('follow').innerHTML = f.length ? f.map((x,i)=>
+    `<div class="fu"><span class="i">${i+1}</span><span>${esc(x)}</span></div>`).join('')
+    : '<div class="empty">无关注项</div>';
+}
+
+/* ---------------- telegraph ---------------- */
+function renderTelegraph(r){
+  const all = [...(r.news.internal||[]), ...(r.news.external||[])]
+    .sort((a,b)=> (b.time||'').localeCompare(a.time||'')).slice(0,8);
+  if(!all.length){ $('telegraph').innerHTML = '<div class="empty">当日无电报数据</div>'; return; }
+  $('telegraph').innerHTML = all.map(x=>`
+    <div class="st-row" style="grid-template-columns:52px 1fr auto">
+      <span class="tag" style="justify-self:start">${esc(x.category||'资讯')}</span>
+      <span style="font-size:12.5px;color:var(--t1)">${esc(x.title)}</span>
+      <span style="font-size:10.5px;color:var(--lab)">${esc(x.time)}</span>
+    </div>`).join('');
+}
+
+/* ---------------- views ---------------- */
+function renderViews(r){
+  const ma = r.maView || {}, qian = r.qianView || {};
+  $('v1-t').textContent = ma.title || '短线视角';
+  $('v2-t').textContent = qian.title || '产业链视角';
+  $('view-ma').innerHTML = ma.body || '<p>—</p>';
+  $('view-qian').innerHTML = qian.body || '<p>—</p>';
+}
+
+/* ---------------- render all ---------------- */
+function renderAll(){
+  const r = reports[cur];
+  renderHero(r);
+  renderTemp(r);
+  renderKpis(r);
+  renderMetrics(r);
+  renderNews(r.news.external, $('news-ext'));
+  renderNews(r.news.internal, $('news-int'));
+  renderLadder(r);
+  renderStreak(r);
+  renderIntraday(r);
+  renderRank(r);
+  renderFunds(r);
+  renderIndex(r);
+  renderKline(r);
+  renderBias(r);
+  renderFollow(r);
+  renderTelegraph(r);
+  renderViews(r);
+  $('foot').innerHTML = `A股复盘日报 · ${Number(r.date.slice(5,7))}月${Number(r.date.slice(8,10))}日 · 数据来自本地 data/reports、data/schedule 与财联社电报文件<br>生成时间 ${esc(DATA.generated)}
+    <div class="disclaimer">
+      <div class="dl-title">免责声明</div>
+      <div class="dl-line">本页数据来自本地 data/reports、data/schedule 及财联社电报文件，部分历史日期为回填数据，可能存在误差或延迟；情绪温度为算法估算，相关阈值未经历史回测验证。</div>
+      <div class="dl-line">本页内容仅供参考，不构成投资建议，不构成针对任何个人的买卖或仓位指令，且不承诺任何收益。市场有风险，请结合自身情况独立判断，风险自担。</div>
+    </div>`;
+  document.querySelectorAll('.dp').forEach(b=> b.classList.toggle('on', Number(b.dataset.i)===cur));
+}
+
+/* ---------- AI 投顾对话 ----------
+   仅在同源服务下可用（http://localhost:3210/board.html），因为对话接口在服务端且密钥不暴露。
+   直接用 file:// 打开看板时没有后端，会给出提示。 */
+const CHAT = {
+  teacher:'ma', name:'', hero:'', history:[], busy:false,
+  mask:$('cmMask'), log:$('cmLog'), text:$('cmText'), send:$('cmSend'),
+};
+const PERSONA = {
+  ma:{name:'马老师', role:'龙头派掌门 · 趋势 · 龙头 · 打板', cls:'bull',
+      quick:['今天盘面数据怎么解读？','量能说明了什么？','分歧和修复怎么看？']},
+  qian:{name:'钱多多', role:'稳健派掌门 · 趋势跟踪 · 风控第一', cls:'bear',
+      quick:['今天量能处于什么水平？','涨跌家数说明什么？','分歧阶段怎么看？']},
+};
+function cmOpen(kind){
+  const p = PERSONA[kind];
+  CHAT.teacher = kind; CHAT.name = p.name; CHAT.hero = p.cls; CHAT.history = []; CHAT.busy = false;
+  $('cmName').textContent = p.name;
+  $('cmRole').textContent = p.role;
+  const av = document.querySelector('.ai-card.'+p.cls+' .avatar');
+  $('cmAvatar').src = av ? av.src : '';
+  $('cmSub').textContent = '输入问题，回车发送';
+  CHAT.log.innerHTML = '';
+  cmMsg('a', `你好，我是${p.name}。想聊什么？比如今天的情绪、连板梯队，或短线的风险控制。`, p.cls);
+  $('cmQuick').innerHTML = p.quick.map(q=>`<button type="button">${esc(q)}</button>`).join('');
+  $('cmQuick').querySelectorAll('button').forEach(b=> b.addEventListener('click', ()=>{
+    $('cmText').value = b.textContent; cmSend();
+  }));
+  CHAT.mask.classList.add('on');
+  setTimeout(()=> CHAT.text.focus(), 60);
+}
+function cmClose(){ CHAT.mask.classList.remove('on'); }
+function cmMsg(role, content, cls){
+  const wrap = document.createElement('div');
+  wrap.className = 'cm-msg ' + role + (role==='a' && cls ? ' '+cls : '');
+  const who = document.createElement('div');
+  who.className = 'who';
+  who.textContent = role==='u' ? '我' : CHAT.name;
+  const bub = document.createElement('div');
+  bub.className = 'bubble';
+  bub.textContent = content;
+  wrap.appendChild(who); wrap.appendChild(bub);
+  CHAT.log.appendChild(wrap);
+  CHAT.log.scrollTop = CHAT.log.scrollHeight;
+  return bub;
+}
+async function cmSend(){
+  if(CHAT.busy) return;
+  const q = $('cmText').value.trim();
+  if(!q) return;
+  $('cmText').value = '';
+  cmMsg('u', q);
+  CHAT.history.push({role:'user', content:q});
+
+  const bub = cmMsg('a', '', CHAT.hero);
+  const typing = document.createElement('span');
+  typing.className = 'cm-typing';
+  typing.innerHTML = '<i></i><i></i><i></i>';
+  bub.appendChild(typing);
+  CHAT.busy = true; CHAT.send.disabled = true;
+  $('cmSub').textContent = '思考中…';
+
+  let answer = '';
+  try{
+    const res = await fetch('/api/ai-chat', {
+      method:'POST', headers:{'Content-Type':'application/json'},
+      body: JSON.stringify({teacher:CHAT.teacher, message:q, messages:CHAT.history.slice(0,-1)}),
+    });
+    if(!res.ok || !res.body) throw new Error('HTTP '+res.status);
+    const reader = res.body.getReader(), dec = new TextDecoder();
+    let buf = '', gotContent = false;
+    while(true){
+      const {done, value} = await reader.read();
+      if(done) break;
+      buf += dec.decode(value, {stream:true});
+      let pos;
+      while((pos = buf.indexOf('\n\n')) >= 0){
+        const raw = buf.slice(0, pos).trim(); buf = buf.slice(pos+2);
+        if(!raw.startsWith('data:')) continue;
+        const payload = raw.slice(5).trim();
+        if(payload === '[DONE]') continue;
+        let ev; try{ ev = JSON.parse(payload); }catch{ continue; }
+        if(ev.type === 'error'){ bub.classList.add('err'); bub.textContent = ev.error || '生成失败，请稍后重试'; gotContent = true; }
+        else if(ev.type === 'content' && ev.content){
+          if(!gotContent){ bub.textContent = ''; gotContent = true; }
+          answer += ev.content; bub.textContent = answer;
+          CHAT.log.scrollTop = CHAT.log.scrollHeight;
+        }
+      }
+    }
+    if(!gotContent){ bub.classList.add('err'); bub.textContent = '没有收到回答，请确认已通过服务打开（localhost:3210/board.html）并稍后重试。'; }
+    else if(answer){ CHAT.history.push({role:'assistant', content:answer}); }
+  }catch(err){
+    bub.classList.add('err');
+    bub.textContent = '连接失败：' + (err.message||'') + '。请用 http://localhost:3210/board.html 打开本页后再提问。';
+  }finally{
+    CHAT.busy = false; CHAT.send.disabled = false;
+    $('cmSub').textContent = '输入问题，回车发送';
+    CHAT.text.focus();
+  }
+}
+document.querySelectorAll('.ai-card').forEach(el=> el.addEventListener('click', ()=> cmOpen(el.dataset.ai)));
+$('cmClose').addEventListener('click', cmClose);
+CHAT.mask.addEventListener('click', e=>{ if(e.target === CHAT.mask) cmClose(); });
+CHAT.send.addEventListener('click', cmSend);
+CHAT.text.addEventListener('keydown', e=>{ if(e.key==='Enter' && !e.shiftKey){ e.preventDefault(); cmSend(); } });
+document.addEventListener('keydown', e=>{ if(e.key==='Escape' && CHAT.mask.classList.contains('on')) cmClose(); });
+document.querySelectorAll('.ai-foot a').forEach(el=> el.addEventListener('click', ()=>{
+  document.querySelector('.duo').scrollIntoView({behavior:'smooth',block:'center'});
+}));
+
+/* ---------- AI 连接设置 ----------
+   清单表 1 第 7 项：在设置功能中集成 API 连接入口。
+   走 /api/settings/llm，密钥只回掩码；配置存服务端 data/llm-config.json（已 gitignore）。 */
+const ST = { mask:$('stMask'), status:null, busy:false };
+function stMsg(text, ok){
+  const el = $('stMsg');
+  el.textContent = text || '';
+  el.className = 'st-msg' + (text ? (ok ? ' ok' : ' err') : '');
+}
+function stRender(d){
+  ST.status = d;
+  const src = d.source === 'page' ? '页面设置' : d.source === 'env' ? '环境变量' : '未配置';
+  $('stStatus').textContent = d.configured
+    ? `当前状态：已配置（来源：${src}）`
+    : '当前状态：未配置 · 助手不可用';
+  const info = $('stInfo');
+  if(d.configured){
+    info.hidden = false;
+    info.innerHTML = `<div>Base URL：${esc(d.baseUrl)}</div><div>模型：${esc(d.model)}</div>` +
+      (d.reviewModel ? `<div>审查模型：${esc(d.reviewModel)}</div>` : '') +
+      `<div>API Key：${esc(d.apiKeyMasked)}</div>` +
+      (d.updatedAt ? `<div>更新于：${esc(d.updatedAt)}</div>` : '');
+  }else{
+    info.hidden = true;
+    info.innerHTML = '';
+  }
+  $('stBaseUrl').value = d.baseUrl || '';
+  $('stModel').value = d.model || '';
+  $('stReviewModel').value = d.reviewModel || '';
+  $('stApiKey').value = '';
+  $('stKeyHint').textContent = d.source === 'page' && d.apiKeyMasked
+    ? `（当前：${d.apiKeyMasked}，留空表示不更换）`
+    : d.source === 'env' && d.apiKeyMasked
+      ? '（当前使用环境变量密钥，保存页面配置需重新粘贴）'
+      : '';
+  $('stClear').disabled = d.source !== 'page';
+}
+async function stLoad(){
+  stMsg('');
+  try{
+    const res = await fetch('/api/settings/llm', {cache:'no-store'});
+    const json = await res.json();
+    if(!json.success) throw new Error(json.error || '读取失败');
+    stRender(json.data);
+  }catch(err){
+    $('stStatus').textContent = '读取失败：' + (err.message || '');
+  }
+}
+function stOpen(){
+  $('stMask').classList.add('on');
+  stLoad();
+  setTimeout(()=> $('stBaseUrl').focus(), 60);
+}
+function stClose(){ $('stMask').classList.remove('on'); }
+async function stPost(method, body){
+  if(ST.busy) return null;
+  ST.busy = true;
+  try{
+    const res = await fetch('/api/settings/llm', {
+      method,
+      headers: body ? {'Content-Type':'application/json'} : undefined,
+      body: body ? JSON.stringify(body) : undefined,
+    });
+    const json = await res.json();
+    if(!json.success){ stMsg(json.error || '操作失败', false); return null; }
+    return json;
+  }catch(err){
+    stMsg('网络错误：' + (err.message || ''), false);
+    return null;
+  }finally{
+    ST.busy = false;
+  }
+}
+$('stSave').addEventListener('click', async ()=>{
+  const body = {
+    baseUrl: $('stBaseUrl').value.trim(),
+    apiKey: $('stApiKey').value.trim(),
+    model: $('stModel').value.trim(),
+    reviewModel: $('stReviewModel').value.trim(),
+  };
+  if(!body.baseUrl || !body.model){
+    stMsg('请填写 Base URL 和模型名', false);
+    return;
+  }
+  if(!body.apiKey && ST.status?.source !== 'page'){
+    stMsg('请填写 API Key（当前使用的是环境变量密钥，保存页面配置需重新粘贴）', false);
+    return;
+  }
+  stMsg('');
+  const json = await stPost('POST', body);
+  if(json){ stRender(json.data); stMsg('已保存，立即生效', true); }
+});
+$('stTest').addEventListener('click', async ()=>{
+  stMsg('测试中…', true);
+  const json = await stPost('PUT');
+  if(json) stMsg('连接正常' + (json.preview ? `（模型回复：${json.preview}）` : ''), true);
+});
+$('stClear').addEventListener('click', async ()=>{
+  stMsg('');
+  const json = await stPost('DELETE');
+  if(json){ stRender(json.data); stMsg('已清除本机配置，恢复使用环境变量', true); }
+});
+$('stClose').addEventListener('click', stClose);
+$('stMask').addEventListener('click', e=>{ if(e.target === $('stMask')) stClose(); });
+document.addEventListener('keydown', e=>{ if(e.key === 'Escape' && $('stMask').classList.contains('on')) stClose(); });
+$('stOpen').addEventListener('click', stOpen);
+
+$('dates').innerHTML = reports.map((r,i)=>`<button class="dp" data-i="${i}">${r.date.slice(5)}</button>`).join('');
+$('dates').querySelectorAll('.dp').forEach(b=> b.addEventListener('click', ()=>{ cur = Number(b.dataset.i); renderAll(); window.scrollTo({top:0,behavior:'smooth'}); }));
+renderAll();
+
+let rt;
+addEventListener('resize', ()=>{
+  clearTimeout(rt);
+  rt = setTimeout(()=>{ const r = reports[cur];
+    renderTemp(r); renderLadder(r); renderIntraday(r); renderRank(r); renderFunds(r); renderIndex(r); renderKline(r); }, 180);
+});
+addEventListener('keydown', e=>{
+  if(e.key==='ArrowLeft' && cur>0){ cur--; renderAll(); }
+  if(e.key==='ArrowRight' && cur<reports.length-1){ cur++; renderAll(); }
+});
+</script>
+</body>
+</html>

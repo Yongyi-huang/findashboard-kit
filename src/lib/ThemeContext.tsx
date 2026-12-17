@@ -18,22 +18,26 @@ const ThemeContext = createContext<ThemeContextValue | null>(null);
 
 export function ThemeProvider({ children }: { children: ReactNode }) {
   const [isDark, setIsDark] = useState(true);
+  // 图表主题要从 CSS 变量读色（getComputedStyle 只能在浏览器跑），
+  // 所以首帧必须用纯 fallback，真实值由 effect 同步 —— 否则服务端与客户端
+  // 首帧输出不同，违反 AGENTS.md「Hydration 防范」第 1 条。
+  const [theme, setTheme] = useState<ChartThemeConfig>(() => getChartTheme(true, false));
 
   useEffect(() => {
-    const checkTheme = () => {
+    const syncTheme = () => {
       const root = document.documentElement;
-      setIsDark(root.classList.contains('dark'));
+      const dark = root.classList.contains('dark');
+      setIsDark(dark);
+      setTheme(getChartTheme(dark, true));
     };
 
-    checkTheme();
+    syncTheme();
 
-    const observer = new MutationObserver(checkTheme);
+    const observer = new MutationObserver(syncTheme);
     observer.observe(document.documentElement, { attributes: true, attributeFilter: ['class'] });
 
     return () => observer.disconnect();
   }, []);
-
-  const theme = useMemo(() => getChartTheme(isDark), [isDark]);
 
   const value = useMemo<ThemeContextValue>(() => ({
     isDark,
