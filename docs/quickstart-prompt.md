@@ -9,7 +9,7 @@
 ```
 请帮我在本地搭建一套 A 股每日情绪日报系统。
 
-git clone https://github.com/Kafka-Oreo/findashboard-kit.git
+git clone https://github.com/Yongyi-huang/findashboard-kit.git
 cd findashboard-kit
 
 然后读 AGENTS.md，从第 0 节「帮使用者部署」开始按它做。

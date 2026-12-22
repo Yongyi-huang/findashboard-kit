@@ -30,7 +30,7 @@ prompt 只有几行 —— **部署指令全在仓库的 `AGENTS.md` 第 0 节**
 ## 快速开始
 
 ```bash
-git clone https://github.com/Kafka-Oreo/findashboard-kit.git
+git clone https://github.com/Yongyi-huang/findashboard-kit.git
 cd findashboard-kit
 scripts/setup      # Windows: scripts\setup.cmd
 scripts/start      # Windows: scripts\start.cmd

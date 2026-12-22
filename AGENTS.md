@@ -11,7 +11,7 @@
 环境：Node ≥ 20、pnpm ≥ 9、Python ≥ 3.10（可选，仅取数与回测需要）、git。
 
 ```bash
-git clone https://github.com/Kafka-Oreo/findashboard-kit.git
+git clone https://github.com/Yongyi-huang/findashboard-kit.git
 cd findashboard-kit
 scripts/setup        # Windows: scripts\setup.cmd
 scripts/start        # Windows: scripts\start.cmd

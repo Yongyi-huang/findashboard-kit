@@ -334,7 +334,7 @@ let venvPython = null;
       "fail",
       "方法论流水线脚本",
       `缺失 ${missing.length} 个：${missing.map((p) => path.basename(p)).join(", ")}`,
-      "仓库不完整，重新 clone：git clone https://github.com/Kafka-Oreo/findashboard-kit",
+      "仓库不完整，重新 clone：git clone https://github.com/Yongyi-huang/findashboard-kit",
     );
   }
 
