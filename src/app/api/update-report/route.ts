@@ -3,7 +3,7 @@ import { spawn } from "child_process";
 import path from "path";
 import fs from "fs";
 import os from "os";
-import { resolvePython } from "@/lib/python";
+import { resolvePython, pythonSpawnEnv } from "@/lib/python";
 
 /**
  * 手动触发每日日报生产流水线
@@ -64,7 +64,7 @@ function runPython(
 
     const child = spawn(python, [script, ...args], {
       cwd: process.cwd(),
-      env: { ...process.env },
+      env: pythonSpawnEnv(),
       // python 是真 exe，开 shell 会被 cmd.exe 拆掉参数里的空格与引号
       shell: false,
     });

@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { spawn } from "child_process";
 import path from "path";
 import nameCodeMap from "./name-code-map.json";
-import { resolvePython } from "@/lib/python";
+import { resolvePython, pythonSpawnEnv } from "@/lib/python";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -49,6 +49,7 @@ async function fetchAkshareStock(
     const scriptPath = path.join(process.cwd(), "scripts", "fetch_stock_quote_akshare.py");
     const py = spawn(resolvePython(), [scriptPath, query, date], {
       timeout: 15000,
+      env: pythonSpawnEnv(),
     });
     py.stdout.on("data", (d) => (stdout += d.toString()));
     py.on("close", (code) => {
@@ -375,7 +376,9 @@ async function fetchStockQuote(
         scriptPath,
         code || name,
         targetDate,
-      ]);
+      ], {
+        env: pythonSpawnEnv(),
+      });
       let stdout = "";
       let stderr = "";
       python.stdout.on("data", (d) => (stdout += d));

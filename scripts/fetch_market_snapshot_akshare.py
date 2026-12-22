@@ -14,10 +14,13 @@
 
 用法：python fetch_market_snapshot_akshare.py
 输出：单行 JSON（stdout），结构对齐 Wind 的 MarketBreadth：
-  { "ok": true, "date": "YYYY-MM-DD", "source": "akshare",
+  { "ok": true, "date": "YYYY-MM-DD", "time": "HH:MM", "source": "akshare",
     "marketTurnoverYi": 9028.5,
     "indexes": [ {code,name,price,changePct,turnoverYi,advance?,decline?,flat?} ] }
 失败时：{ "ok": false, "error": "..." }
+
+注意：time 是数据获取时刻（北京时间 HH:MM）。盘中取到的成交额是当日部分累计
+（非全天口径），盘前/周末取到的实际是上一交易日收盘数据——下游据此区分时段。
 """
 import json
 import sys
@@ -37,13 +40,27 @@ def today_bj() -> str:
     return datetime.datetime.now(tz).strftime("%Y-%m-%d")
 
 
+def now_bj_hm() -> str:
+    """数据获取时刻（北京时间 HH:MM），供下游判断盘中/盘前/收盘口径。"""
+    tz = datetime.timezone(datetime.timedelta(hours=8))
+    return datetime.datetime.now(tz).strftime("%H:%M")
+
+
 def _try(fn):
-    """执行单个取数步骤，失败返回 None（由调用方决定降级，不编造）。"""
+    """执行单个取数步骤，失败返回 None（由调用方决定降级，不编造）。
+
+    顶层异常对象存入 _last_exc_info，供 main 在 ok:false 时带出真实原因。
+    """
+    global _last_exc_info
     try:
         return fn()
     except Exception as exc:  # noqa: BLE001
+        _last_exc_info = "%s: %s" % (type(exc).__name__, exc)
         sys.stderr.write("[akshare-snapshot] step failed: %s %s\n" % (type(exc).__name__, exc))
         return None
+
+
+_last_exc_info = None
 
 
 def fetch_index_spot():
@@ -156,7 +173,7 @@ def main() -> None:
 
     indexes = build_indexes(df_idx)
     if not indexes:
-        print(json.dumps({"ok": False, "error": "指数实时快照获取失败"}, ensure_ascii=False))
+        print(json.dumps({"ok": False, "error": "指数实时快照获取失败", "detail": _last_exc_info}, ensure_ascii=False))
         return
 
     breadth = count_sh_breadth(df_a, df_b)
@@ -172,12 +189,13 @@ def main() -> None:
         payload = {
             "ok": True,
             "date": today_bj(),
+            "time": now_bj_hm(),
             "source": "akshare",
             "marketTurnoverYi": market_turnover,
             "indexes": indexes,
         }
     else:
-        payload = {"ok": True, "date": today_bj(), "source": "akshare", "indexes": indexes}
+        payload = {"ok": True, "date": today_bj(), "time": now_bj_hm(), "source": "akshare", "indexes": indexes}
 
     print(json.dumps(payload, ensure_ascii=False))
 

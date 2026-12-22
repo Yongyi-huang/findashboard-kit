@@ -30,3 +30,31 @@ export function resolvePython(): string {
 export function resolvePythonForShell(): string {
   return `"${resolvePython()}"`;
 }
+
+/**
+ * Python 数据脚本的子进程环境。
+ *
+ * 这些脚本只抓国内行情数据（新浪/腾讯/东财/同花顺），直连即可访问；
+ * 继承父进程的 HTTP(S)_PROXY 反而会出两类事故（清单 2.1「稳定、不依赖特定网络位置」）：
+ *   1. 开发机常驻服务：启动时继承的代理端口之后失效（如本机代理软件端口轮换），
+ *      长跑服务里的所有快照请求都会拿到空响应/连接错误；
+ *   2. 用户设备：各类代理客户端（Clash/v2ray 等）对国内金融接口的转发不可靠。
+ * 所以统一剥离代理变量，让国内数据源永远直连。
+ * 若未来脚本需要访问境外源，再单独为该脚本开代理，不要改这里。
+ */
+export function pythonSpawnEnv(): NodeJS.ProcessEnv {
+  const env: NodeJS.ProcessEnv = { ...process.env };
+  for (const key of [
+    "HTTP_PROXY",
+    "HTTPS_PROXY",
+    "http_proxy",
+    "https_proxy",
+    "ALL_PROXY",
+    "all_proxy",
+  ]) {
+    delete env[key];
+  }
+  env.NO_PROXY = "*";
+  env.no_proxy = "*";
+  return env;
+}

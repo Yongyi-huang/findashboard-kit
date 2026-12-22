@@ -1,6 +1,6 @@
 import { spawn } from "child_process";
 import path from "path";
-import { resolvePython } from "./python";
+import { resolvePython, pythonSpawnEnv } from "./python";
 import type { IndexSnapshot, MarketBreadth } from "./wind";
 
 /**
@@ -22,23 +22,36 @@ export async function fetchTodayMarketSnapshotAkshare(): Promise<MarketBreadth |
 
   return new Promise((resolve) => {
     let stdout = "";
-    const py = spawn(resolvePython(), [scriptPath], { timeout: 90_000 });
+    let stderr = "";
+    const py = spawn(resolvePython(), [scriptPath], {
+      timeout: 90_000,
+      env: pythonSpawnEnv(),
+    });
 
     py.stdout.on("data", (d) => (stdout += d.toString()));
+    py.stderr.on("data", (d) => (stderr += d.toString()));
     py.on("close", (code) => {
       if (code !== 0) {
+        // 不能静默吞掉：route 的 catch 只兜 throw，这里 resolve(null) 会让降级无迹可查
+        console.error(
+          `[akshare-snapshot] 快照进程退出码 ${code}，降级备源。stderr 尾部：${stderr.slice(-300)}`,
+        );
         resolve(null);
         return;
       }
       try {
         const m = stdout.match(/\{[\s\S]*\}/);
         if (!m) {
+          console.error(
+            `[akshare-snapshot] 进程退出码 0 但 stdout 无 JSON，降级备源。stdout 尾部：${stdout.slice(-200)}`,
+          );
           resolve(null);
           return;
         }
         const data = JSON.parse(m[0]) as {
           ok?: boolean;
           date?: string;
+          time?: string;
           marketTurnoverYi?: number | null;
           indexes?: Array<{
             code: string;
@@ -52,6 +65,9 @@ export async function fetchTodayMarketSnapshotAkshare(): Promise<MarketBreadth |
           }>;
         };
         if (!data.ok || !Array.isArray(data.indexes) || data.indexes.length === 0) {
+          console.error(
+            `[akshare-snapshot] 脚本返回 ok=${data.ok} indexes=${Array.isArray(data.indexes) ? data.indexes.length : "非数组"}，error=${String((data as { error?: string }).error ?? "无")}，detail=${String((data as { detail?: string }).detail ?? "无")}，降级备源`,
+          );
           resolve(null);
           return;
         }
@@ -75,6 +91,7 @@ export async function fetchTodayMarketSnapshotAkshare(): Promise<MarketBreadth |
         });
         resolve({
           date: data.date || new Date().toISOString().slice(0, 10),
+          time: typeof data.time === "string" ? data.time : null,
           indexes,
           marketTurnoverYi:
             typeof data.marketTurnoverYi === "number" &&
@@ -83,7 +100,8 @@ export async function fetchTodayMarketSnapshotAkshare(): Promise<MarketBreadth |
               : null,
           source: "akshare",
         });
-      } catch {
+      } catch (e) {
+        console.error(`[akshare-snapshot] stdout JSON 解析失败，降级备源：${e}`);
         resolve(null);
       }
     });
