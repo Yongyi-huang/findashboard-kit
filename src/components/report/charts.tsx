@@ -984,38 +984,19 @@ export const SectorChart = memo(function SectorChart({ data }: { data: ChartData
   const [sectorChange, setSectorChange] = useState<number | null>(null);
   const [loading, setLoading] = useState(false);
 
-  const computed = useMemo(() => {
-    // 分离涨跌板块并排序
-    const rising = sectors.names
+  // 清单表1第2项：涨幅榜、跌幅榜分别展示，各取最多 6 个（要求 5–8 个）。
+  // 全部来自 charts.sectors 原始数组，只做方向过滤与排序，零补数、零写死。
+  const RANK_LIMIT = 6;
+  const ranks = useMemo(() => {
+    const all = sectors.names
       .map((name, i) => ({ name, change: sectors.changes[i] }))
-      .filter((s) => s.change > 0)
-      .sort((a, b) => b.change - a.change);
-
-    const falling = sectors.names
-      .map((name, i) => ({ name, change: sectors.changes[i] }))
-      .filter((s) => s.change < 0)
-      .sort((a, b) => a.change - b.change);
-
-    // 合并：涨幅靠前在上，跌幅靠前在下
-    const sorted = [...rising, ...falling];
-
+      .filter((s) => typeof s.change === "number" && Number.isFinite(s.change));
     return {
-      names: sorted.map((s) => s.name),
-      changes: sorted.map((s) => s.change),
+      rising: all.filter((s) => s.change > 0).sort((a, b) => b.change - a.change).slice(0, RANK_LIMIT),
+      falling: all.filter((s) => s.change < 0).sort((a, b) => a.change - b.change).slice(0, RANK_LIMIT),
+      hasAny: all.length > 0,
     };
   }, [sectors]);
-
-  // x 轴范围按数据实际极值算：写死 min:-3 / max:5 会让 7.56% 的条顶到轴外被截断。
-  // 两侧各留 25% 余量放数值标签，再向整数取整。
-  const axisRange = useMemo(() => {
-    if (computed.changes.length === 0) return { min: -3, max: 5 };
-    const maxUp = Math.max(...computed.changes, 0);
-    const maxDown = Math.min(...computed.changes, 0);
-    return {
-      min: Math.floor(maxDown * 1.25),
-      max: Math.ceil(maxUp * 1.25),
-    };
-  }, [computed.changes]);
 
   const handleBarClick = async (params: { name: string; change?: number }) => {
     const sectorName = params.name;
@@ -1042,51 +1023,6 @@ export const SectorChart = memo(function SectorChart({ data }: { data: ChartData
       setLoading(false);
     }
   };
-
-  const option = useMemo(() => ({
-    animation: false,
-    tooltip: { trigger: 'axis', ...theme.tooltip },
-    grid: { left: 90, right: 60, top: 10, bottom: 24 },
-    xAxis: {
-      type: 'value',
-      splitLine: theme.split,
-      axisLabel: { color: theme.axisColor, fontSize: 11, formatter: '{value}%' },
-      min: axisRange.min,
-      max: axisRange.max,
-      interval: 1,
-    },
-    yAxis: {
-      type: 'category',
-      data: computed.names,
-      ...theme.axis,
-      axisLabel: {
-        color: theme.axisColor,
-        fontSize: 10,
-        interval: 0,
-      },
-    },
-    series: [
-      {
-        type: 'bar',
-        data: computed.changes.map((v) => ({
-          value: v,
-          itemStyle: { color: v >= 0 ? theme.theme.red : theme.theme.green },
-          label: {
-            show: true,
-            position: 'right',
-            color: v >= 0 ? theme.theme.red : theme.theme.green,
-            fontSize: 10,
-            fontWeight: 700,
-            formatter: () => (v > 0 ? '+' : '') + v.toFixed(2) + '%',
-          },
-        })),
-        barWidth: '55%',
-        label: { show: false },
-      },
-    ],
-  }), [theme, computed, axisRange]);
-
-  const chartHeight = Math.max(160, computed.names.length * 20 + 40);
 
   // 成分股：领涨/领跌各取前 10。必须按涨跌方向过滤，否则普跌板块里
   // 领涨列会把下跌股也塞进去，与领跌列重复（例如贵金属 14 只只有 1 只涨）。
@@ -1136,24 +1072,70 @@ export const SectorChart = memo(function SectorChart({ data }: { data: ChartData
     </div>
   );
 
+  const renderRankBoard = (
+    title: string,
+    list: { name: string; change: number }[],
+    color: string,
+    direction: string
+  ) => {
+    const max = Math.max(...list.map((s) => Math.abs(s.change)), 0) || 1;
+    return (
+      <div>
+        <div className="mb-1.5 flex items-center justify-between text-[11.5px] font-semibold" style={{ color }}>
+          <span>{title}</span>
+          <span className="text-[10.5px] font-normal" style={{ color: theme.axisColor }}>
+            {list.length ? `${list.length} 个板块` : `当日无${direction}板块`}
+          </span>
+        </div>
+        {list.length > 0 && (
+          <div className="space-y-1">
+            {list.map((s, idx) => (
+              <button
+                key={`${s.name}-${idx}`}
+                type="button"
+                onClick={() => handleBarClick({ name: s.name, change: s.change })}
+                className="flex w-full items-center gap-2 rounded px-1 py-0.5 text-left transition-opacity hover:opacity-80"
+                title={`点击查看 ${s.name} 成分股`}
+              >
+                <span className="w-[84px] shrink-0 truncate text-[10.5px]" style={{ color: theme.textColor }}>
+                  {s.name}
+                </span>
+                <span
+                  className="h-3 flex-1 overflow-hidden rounded-sm"
+                  style={{ backgroundColor: theme.isDark ? "#2a2a2c" : "#f5f5f7" }}
+                >
+                  <span
+                    className="block h-full rounded-sm"
+                    style={{
+                      width: `${Math.max(2, (Math.abs(s.change) / max) * 100)}%`,
+                      backgroundColor: color,
+                      opacity: 0.92,
+                    }}
+                  />
+                </span>
+                <span className="w-[52px] shrink-0 text-right text-[10.5px] font-semibold" style={{ color }}>
+                  {s.change > 0 ? "+" : ""}{s.change.toFixed(2)}%
+                </span>
+              </button>
+            ))}
+          </div>
+        )}
+      </div>
+    );
+  };
+
   return (
     <>
-      <ReactECharts
-        opts={{ renderer: "canvas" }}
-        notMerge={true}
-        lazyUpdate={false}
-        style={{ height: chartHeight }}
-        option={option}
-        onEvents={{
-          click: (params: { name: string; value?: number }) => {
-            if (params.name) {
-              const idx = computed.names.indexOf(params.name);
-              const change = idx >= 0 ? computed.changes[idx] : undefined;
-              handleBarClick({ name: params.name, change });
-            }
-          },
-        }}
-      />
+      {ranks.hasAny ? (
+        <div className="space-y-3">
+          {renderRankBoard("涨幅榜", ranks.rising, theme.theme.red, "上涨")}
+          {renderRankBoard("跌幅榜", ranks.falling, theme.theme.green, "下跌")}
+        </div>
+      ) : (
+        <div className="py-6 text-center text-[12px]" style={{ color: theme.axisColor }}>
+          无板块数据
+        </div>
+      )}
       {selectedSector && (
         <div
           className="fixed inset-0 z-50 flex items-center justify-center p-4"
