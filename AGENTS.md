@@ -42,7 +42,7 @@ scripts/start        # Windows: scripts\start.cmd
 |---|---|---|
 | `akshare` 未安装 | 4 个接口返回 `success:false`，`update-report` 返回 500 | `scripts/setup` 默认会装；赶时间可 `--no-akshare` |
 | akshare 版本过旧（<1.20.44） | 日报主链路 `fetch_snapshot.py` 缺新 API 名，取数失败 | 升到 `>=1.20.44`（`requirements.txt` 已约束） |
-| akshare 1.20.44+ 的 API 改名（**已知未修**） | `index-detail` 不带 `date` 时 500；带 `date` 可用但 `history` 恒空；`fetch_daily_events.py` 少 3 个源 | 5 个采集脚本仍用旧 API 名，锁旧版本不可行。详见 `requirements.txt` 注释 |
+| akshare 1.20.44+ 的 API 改名（**部分已知未修**） | `index-detail` 不带 `date` 时 500；带 `date` 可用但 `history` 恒空；`fetch_cls_golden_stocks.py`、`fetch_sector_cons_multi.py` 各有 1 个旧 API 无替代 | 主链路、事件/搜索/热点脚本已切新名，中文路径 CA 已自动固化；锁旧版本不可行。详见 `requirements.txt` 注释 |
 | `public/` 缓存目录缺 5 个 | 5 个接口 404 | 跑对应采集脚本，或见 `docs/local-api.md` 第四节手造最小 JSON |
 | `.env.local` 不存在 | AI 对话与三重审查不可用 | `cp .env.example .env.local` 填 LLM 三件套 |
 | 端口被占 | 无 | `scripts/start` 自动换 |

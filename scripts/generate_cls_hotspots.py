@@ -2,7 +2,7 @@
 """
 预生成财联社当日热点快讯到 public/cls-hotspots/ 目录
 供前端 API 读取，避免依赖实时 Python 环境
-数据源：AKShare - stock_info_global_cls（财联社电报）
+数据源：AKShare - stock_news_global_cls（财联社电报，akshare 1.20.41+ 新名）
 """
 import json
 import sys
@@ -30,7 +30,8 @@ def generate_date(target_date, limit=15, output_dir=None):
         return False
 
     try:
-        df = ak.stock_info_global_cls(symbol='财联社')
+        # akshare 1.20.41+ 已将 stock_info_global_cls 更名为 stock_news_global_cls
+        df = ak.stock_news_global_cls(symbol='财联社')
     except Exception as e:
         print(f"[WARN] akshare error: {e}", file=sys.stderr)
         return False
@@ -49,7 +50,7 @@ def generate_date(target_date, limit=15, output_dir=None):
         pub_time = str(row.get('发布时间', '')).strip()
 
         # 非 latest 模式下，只取指定日期的
-        if not is_latest and pub_date and pub_date != target_date_str:
+        if not is_latest and pub_date and pub_date != target_date:
             continue
 
         if not title and not content:

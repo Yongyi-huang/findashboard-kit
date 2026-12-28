@@ -13,13 +13,33 @@ export async function GET(request: NextRequest) {
     const { searchParams } = new URL(request.url);
     let dateParam = searchParams.get('date');
 
-    const eventsDir = path.join(process.cwd(), 'public', 'daily-events');
+    // 与事件本体路由共用 data/events 目录约定（YYYY-MM-DD.json）
+    const eventsDir = path.join(process.cwd(), 'data', 'events');
+
+    // 日期归一化：兼容 YYYYMMDD 与 YYYY-MM-DD，返回值保持 YYYYMMDD 契约
+    let isoDate: string | null = null;
+    if (dateParam) {
+      const compact = dateParam.replace(/-/g, '');
+      if (!/^\d{8}$/.test(compact)) {
+        return NextResponse.json(
+          { error: 'date 格式错误，应为 YYYYMMDD 或 YYYY-MM-DD' },
+          { status: 400 }
+        );
+      }
+      isoDate = `${compact.slice(0, 4)}-${compact.slice(4, 6)}-${compact.slice(6, 8)}`;
+      dateParam = compact;
+    }
 
     // 未指定日期时取最新文件
-    if (!dateParam) {
-      const allFiles = await readdir(eventsDir);
+    if (!isoDate) {
+      let allFiles: string[] = [];
+      try {
+        allFiles = await readdir(eventsDir);
+      } catch {
+        allFiles = [];
+      }
       const jsonFiles = allFiles
-        .filter(f => /^\d{8}\.json$/.test(f))
+        .filter(f => /^\d{4}-\d{2}-\d{2}\.json$/.test(f))
         .sort()
         .reverse();
       if (jsonFiles.length === 0) {
@@ -32,17 +52,11 @@ export async function GET(request: NextRequest) {
           sources: {},
         });
       }
-      dateParam = jsonFiles[0].replace('.json', '');
+      isoDate = jsonFiles[0].replace('.json', '');
+      dateParam = isoDate.replace(/-/g, '');
     }
 
-    if (!/^\d{8}$/.test(dateParam)) {
-      return NextResponse.json(
-        { error: 'date 格式错误，应为 YYYYMMDD' },
-        { status: 400 }
-      );
-    }
-
-    const filePath = path.join(eventsDir, `${dateParam}.json`);
+    const filePath = path.join(eventsDir, `${isoDate}.json`);
     let raw: string;
     try {
       raw = await readFile(filePath, 'utf-8');
@@ -62,22 +76,28 @@ export async function GET(request: NextRequest) {
       events?: unknown[];
       data_status?: string;
       last_updated?: string;
-      source_status?: Record<string, { success: boolean; count: number; error?: string }>;
+      updated_at?: string;
+      source_status?: Record<string, { status?: string; error?: string }>;
     };
 
     const events = Array.isArray(data) ? data : (data.events || []);
-    const status = data.data_status === 'partial'
-      ? 'partial'
-      : data.data_status === 'failed'
+    const sourceEntries = Object.values(data.source_status || {});
+    const okSources = sourceEntries.filter(s => s?.status === 'success').length;
+    // 优先按 data_status；历史文件若把部分成功误标 verified，按 source_status 如实校正
+    const status =
+      data.data_status === 'failed' || (sourceEntries.length > 0 && okSources === 0)
         ? 'failed'
-        : 'verified';
+        : data.data_status === 'partial' ||
+            (sourceEntries.length > 0 && okSources < sourceEntries.length)
+          ? 'partial'
+          : 'verified';
 
     return NextResponse.json({
       success: true,
       status,
       date: dateParam,
       total: events.length,
-      last_updated: data.last_updated || null,
+      last_updated: data.last_updated || data.updated_at || null,
       sources: data.source_status || {},
     });
   } catch (error) {

@@ -259,6 +259,10 @@ export function PageAnalysis({ marketData, data, section }: Props) {
         {/* 右：后续关注催化 */}
         <SectionCard className="flex flex-col">
           <SectionTitle>后续关注催化</SectionTitle>
+          {/* 内容性质与免责：清单表1第4项 / 2.4(2)，固定位置标注 */}
+          <div className="mb-2 text-[11px] leading-relaxed text-text-caption">
+            内容性质：对公开事件与后续关注方向的归纳梳理，仅呈现事件本身与可能的影响方向，不构成买卖判断或投资建议。
+          </div>
           <div className="flex-1 space-y-2.5">
             {data?.followUp && data.followUp.length > 0 ? (
               data.followUp.slice(0, 6).map((item, i) => {

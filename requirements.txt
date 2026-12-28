@@ -11,16 +11,17 @@
 # 必须 >=1.20.44：日报主链路 fetch_snapshot.py 用的 index_zh_daily_em /
 # stock_fund_flow_market_em 是 1.20.44 起的新名字。
 #
-# 已知限制（未修）：akshare 1.20.44+ 大规模重命名了 API，仓库里两派脚本
-# 互相冲突 —— fetch_snapshot.py 用新名，另有 5 个采集脚本仍用旧名。
+# 已知限制（部分未修）：akshare 1.20.44+ 大规模重命名了 API。
+# 主链路、fetch_daily_events.py、search_cls_news.py、generate_cls_hotspots.py
+# 已全部切到新名，且事件脚本自动把 certifi 证书复制到纯 ASCII 临时路径，
+# 解决 Windows 中文项目路径下 curl_cffi 报 curl(77) 的问题。
 # 锁旧版本不可行（旧版缺 fetch_snapshot 要的新名）。
-# 新版下失效的 15 个 API 里有 5 个无替代：news_economic_baidu、
-# stock_lggs_akshare、ths_concept、stock_board_concept_cons_ths、
-# stock_info_global_em。受影响的表现：
+# 剩余无等价替代的旧 API：stock_lggs_akshare、stock_board_concept_cons_ths
+# （另 news_economic_baidu 已可用 macro_calendar_baidu 替代）。受影响的表现：
 #   - /api/index-detail 不带 date 时走历史 K 线路径 → 500；带 date 可用
 #     （走实时源），但 data.history 恒为空
-#   - fetch_daily_events.py 少 3 个源；fetch_cls_golden_stocks.py 少 1 个源
-#   - fetch_sector_cons_multi.py 少 5 个源，但多源容错仍能出数据
+#   - fetch_cls_golden_stocks.py 少 1 个源
+#   - fetch_sector_cons_multi.py 少 1 个源，多源容错仍能出数据
 akshare>=1.20.44
 
 # pandas —— akshare 的返回类型，fetch_* 脚本直接用 DataFrame

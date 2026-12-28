@@ -104,6 +104,7 @@ const BENCHMARK_CODE = "sh000300";
 const BENCHMARK_NAME = "沪深300";
 const MA_WINDOW = 60;
 const MIN_DATA_LENGTH = 60;
+/** 目标日期与 K 线最后一根的自然日容差，仅用于排除休市/缺失导致的日期错配 */
 const MAX_DATE_GAP_DAYS = 10;
 
 // ---- 工具函数 ----
@@ -311,8 +312,20 @@ async function fetchKlineBatch(
   return result;
 }
 
-function isDataRecent(kline: Array<{ date: string; close: number }>, targetDate: string): boolean {
-  if (kline.length === 0) return false;
+/** 只保留目标日期（含）及之前的 K 线，禁止用未来数据回填历史日报 */
+function sliceAsOf(
+  kline: Array<{ date: string; close: number }>,
+  targetDate: string
+): Array<{ date: string; close: number }> {
+  return kline.filter((k) => k.date <= targetDate);
+}
+
+/** 检查截至目标日期的 K 线是否足够且日期覆盖目标交易日 */
+function isDataCovering(
+  kline: Array<{ date: string; close: number }>,
+  targetDate: string
+): boolean {
+  if (kline.length < MIN_DATA_LENGTH) return false;
   const last = kline[kline.length - 1].date;
   const gap = Math.abs(
     Math.floor(
@@ -394,11 +407,11 @@ export async function GET(request: NextRequest) {
 
   // ---- 实时计算（腾讯财经）----
   try {
-    // 1. 获取基准指数
-    const bmKline = await fetchKline(BENCHMARK_CODE);
-    if (bmKline.length < MIN_DATA_LENGTH || !isDataRecent(bmKline, dateStr)) {
+    // 1. 获取基准指数，并截断到目标日期（含）之前
+    const bmKline = sliceAsOf(await fetchKline(BENCHMARK_CODE), dateStr);
+    if (!isDataCovering(bmKline, dateStr)) {
       return NextResponse.json(
-        { success: false, error: "基准指数数据获取失败（腾讯财经K线不足60根）" },
+        { success: false, error: "基准指数在目标日期前无足够（60根）K线数据" },
         { status: 200 }
       );
     }
@@ -414,8 +427,8 @@ export async function GET(request: NextRequest) {
     let failedCount = 0;
 
     for (const sector of SECTORS) {
-      const kline = klineMap.get(sector.code) || [];
-      if (kline.length < MIN_DATA_LENGTH || !isDataRecent(kline, dateStr)) {
+      const kline = sliceAsOf(klineMap.get(sector.code) || [], dateStr);
+      if (!isDataCovering(kline, dateStr)) {
         failedCount++;
         continue;
       }
@@ -474,7 +487,7 @@ export async function GET(request: NextRequest) {
 
     const result = {
       success: true,
-      date: dateStr,
+      date: bmDates[bmDates.length - 1],
       total: sectorResults.length,
       failed_count: failedCount,
       total_sectors_requested: SECTORS.length,

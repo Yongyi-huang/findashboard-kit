@@ -29,9 +29,52 @@ import json
 import os
 import re
 import sys
+import tempfile
 from datetime import datetime, timedelta
 from typing import Optional
 from urllib.parse import quote
+
+
+def _ensure_ascii_ca_bundle() -> None:
+    """Windows 中文路径下 curl_cffi 无法读取非 ASCII 的 CA 文件（curl 77）。
+
+    把 certifi 证书同步到纯 ASCII 临时路径并通过 CURL_CA_BUNDLE 指定，
+    保证 akshare 底层 curl_cffi 在中文项目目录中也能稳定访问各事件源。
+    用户已显式设置 CURL_CA_BUNDLE 时不覆盖。
+    """
+    if os.environ.get("CURL_CA_BUNDLE"):
+        return
+    try:
+        import certifi
+
+        ca_path = certifi.where()
+        if ca_path.isascii():
+            return
+        with open(ca_path, "rb") as f:
+            ca_bytes = f.read()
+
+        candidates = [
+            tempfile.gettempdir(),
+            os.path.join(os.environ.get("SystemRoot", "C:\\Windows"), "Temp"),
+            os.path.splitdrive(os.path.abspath(__file__))[0] + os.sep,
+        ]
+        tmp_dir = next((p for p in candidates if p.isascii()), None)
+        if not tmp_dir:
+            return
+        target = os.path.join(tmp_dir, "findashboard-cacert.pem")
+        need_write = True
+        if os.path.exists(target):
+            with open(target, "rb") as f:
+                need_write = f.read() != ca_bytes
+        if need_write:
+            with open(target, "wb") as f:
+                f.write(ca_bytes)
+        os.environ["CURL_CA_BUNDLE"] = target
+    except Exception as e:
+        print(f"[WARN] 无法设置 ASCII CA 证书路径: {e}", file=sys.stderr)
+
+
+_ensure_ascii_ca_bundle()
 
 import akshare as ak
 
@@ -651,12 +694,15 @@ def main():
     success_count = sum(1 for s in source_status.values() if s.get("status") == "success")
     if success_count == 0:
         data_status = "failed"
+    elif success_count < len(source_status):
+        # 部分数据源成功记为 partial，不把缺口标成 verified
+        data_status = "partial"
     elif events:
         data_status = "verified"
     else:
         data_status = "partial"
 
-    # 保存（沿用真实数据源状态，不再把 0/4 源成功写成 verified）
+    # 保存（沿用真实数据源状态，不再把部分成功写成 verified）
     output_file = save_events(events, target_date, source_status, data_status)
 
     # 输出结果摘要
