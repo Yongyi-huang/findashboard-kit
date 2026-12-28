@@ -759,14 +759,37 @@ export const IntradaySectorsChart = memo(function IntradaySectorsChart({ data }:
     // 若按全局前 N 个取，这些点会集中在波动最大的同一时刻（如 15:00 收盘），
     // 标签在同一 x 坐标垂直堆叠、互相压住。每时刻 1 个标签 = 最多 5 个，绝不重叠。
     const labeled = new Set<string>();
+    const leaderCounts = new Map<string, number>();
+    let activeTimes = 0;
     for (let xi = 0; xi < times.length; xi++) {
       const atTime = rawScatter.filter((s) => s.x === xi);
       if (atTime.length === 0) continue;
+      activeTimes++;
       const top = atTime.reduce((a, b) => (Math.abs(b.y) > Math.abs(a.y) ? b : a));
       labeled.add(`${top.name}@${xi}`);
+      leaderCounts.set(top.name, (leaderCounts.get(top.name) ?? 0) + 1);
     }
 
-    return { times, rawScatter, labeled };
+    // 动态领涨说明：解释「为什么多个时刻标的是同一个板块」，避免被误读成重复渲染。
+    // 口径与 labeled 完全一致（每时刻 |涨跌幅| 第一），由当份数据算出，不写死板块名。
+    let leaderNote = '';
+    if (activeTimes > 0 && leaderCounts.size > 0) {
+      const [topName, topCount] = [...leaderCounts.entries()].sort(
+        (a, b) => b[1] - a[1] || a[0].localeCompare(b[0])
+      )[0];
+      const topChanges = rawScatter
+        .filter((s) => s.name === topName && labeled.has(`${s.name}@${s.x}`))
+        .map((s) => s.y);
+      const trendWord =
+        topChanges.length > 0 && topChanges.every((v) => v >= 0)
+          ? '领涨'
+          : topChanges.length > 0 && topChanges.every((v) => v < 0)
+            ? '领跌'
+            : '登顶最多';
+      leaderNote = `每时刻标注 |涨跌幅| 最大的板块 · 全天${trendWord}：${topName}（${topCount}/${activeTimes} 个时刻登顶）`;
+    }
+
+    return { times, rawScatter, labeled, leaderNote };
   }, [intradaySectors]);
 
   // Option assembly — applies theme colors to pre-computed structural data
@@ -881,6 +904,11 @@ export const IntradaySectorsChart = memo(function IntradaySectorsChart({ data }:
 
   return (
     <div className="relative">
+      {computed.leaderNote && (
+        <div className="mb-1.5 text-[11px]" style={{ color: theme.labelColor }}>
+          {computed.leaderNote}
+        </div>
+      )}
       <ReactECharts
         opts={{ renderer: "canvas" }}
         notMerge={true}
