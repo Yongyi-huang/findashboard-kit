@@ -358,14 +358,45 @@ let venvPython = null;
 // ---------------------------------------------------------------- 11. 端口
 {
   const port = Number(process.env.PORT ?? 3000);
-  const inUse = await new Promise((resolve) => {
-    const s = net.createServer();
-    s.once("error", (e) => resolve(e.code === "EADDRINUSE"));
-    s.once("listening", () => {
-      s.close(() => resolve(false));
+
+  // 端口占用探测分两步（Windows 上尤其必要）：
+  // 1) 主动连接：有服务在监听就能连上，最直接；
+  // 2) 绑定试探：分别绑 0.0.0.0 与 ::，EADDRINUSE 即被占。
+  // 旧实现只绑 127.0.0.1 —— Windows 允许它与已有的 0.0.0.0 监听并存，
+  // 会把「next dev 已在 3000 运行」误报成「端口空闲」。
+  const connectProbe = (host) =>
+    new Promise((resolve) => {
+      const s = net.connect({ port, host });
+      s.once("connect", () => {
+        s.destroy();
+        resolve(true);
+      });
+      s.once("error", () => {
+        s.destroy();
+        resolve(false);
+      });
+      s.setTimeout(1000, () => {
+        s.destroy();
+        resolve(false); // 超时不定论，交给下面的 bind 兜底
+      });
     });
-    s.listen(port, "127.0.0.1");
-  });
+
+  const bindProbe = (host) =>
+    new Promise((resolve) => {
+      const s = net.createServer();
+      s.once("error", (e) => resolve(e.code === "EADDRINUSE"));
+      s.once("listening", () => {
+        s.close(() => resolve(false));
+      });
+      s.listen(port, host);
+    });
+
+  const inUse =
+    (await connectProbe("127.0.0.1")) ||
+    (await connectProbe("::1")) ||
+    (await bindProbe("0.0.0.0")) ||
+    (await bindProbe("::"));
+
   if (!inUse) {
     report("port", "ok", `端口 ${port}`, "空闲");
   } else {
