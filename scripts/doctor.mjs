@@ -20,8 +20,11 @@ import { execFileSync, spawnSync } from "node:child_process";
 import path from "node:path";
 import os from "node:os";
 import net from "node:net";
+import { fileURLToPath } from "node:url";
 
-const ROOT = path.resolve(path.dirname(new URL(import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, "$1")), "..");
+// Windows 中文路径下 new URL(...).pathname 是 percent-encoded 的，
+// 必须用 fileURLToPath 解码，否则 ROOT 会指向不存在的 %E6%8A%95... 目录。
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const args = new Set(process.argv.slice(2));
 const JSON_OUT = args.has("--json");
 const CHECK_NET = args.has("--net");
