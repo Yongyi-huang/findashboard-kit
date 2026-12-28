@@ -315,6 +315,13 @@ export function DashboardShell({
       )}
 
       {isExportable && <Toolbox onExport={handleExport} isExporting={isExporting} />}
+
+      {/* 无日报时（空态页 / 事件页）不渲染 ReportViewer，需在此补页脚免责，满足清单第 4 节 */}
+      {!report && (
+        <footer className="border-t border-border/40 py-4 text-center text-[11px] text-text-muted">
+          {dashboardConfig.site.name} · {dashboardConfig.site.disclaimer}
+        </footer>
+      )}
     </div>
   );
 }

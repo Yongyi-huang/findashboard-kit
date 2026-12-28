@@ -207,6 +207,11 @@ export function PageAnalysis({ marketData, data, section }: Props) {
         <SectionCard className="flex flex-col">
           <SectionTitle>60日线乖离率</SectionTitle>
 
+          {/* 指标用途说明：清单表1第3项，讲清衡量价格偏离均值的程度 */}
+          <div className="mb-2 text-[11px] leading-relaxed text-text-caption">
+            衡量当前价格偏离 60 日均线的程度，用于观察指数相对中期均线的过热或超跌状态：正值表示高于均线，负值表示低于均线，绝对值越大偏离越远；仅描述状态，不构成买卖信号。
+          </div>
+
           {/* 星标注释 */}
           <div className="mb-2 text-[11px] leading-relaxed text-text-caption">
             万得全A 60日BIAS经验值：★25%-35% ★★45%-60% ★★★90%+ ｜ 宽基直接用原始阈值
