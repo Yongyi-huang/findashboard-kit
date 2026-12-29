@@ -52,6 +52,12 @@ scripts/start        # Windows: scripts\start.cmd
 `scripts/setup` 装完只给了环境，**不出日报**。出日报按 `docs/agent-setup.md` 的六步走：
 取数（**必须 15:00 收盘后**）→ 打分 → 生成骨架 → 填判断字段 → 三重审查 → `check` 验收。
 
+**补历史日期的口径**（`daily_report.sh YYYYMMDD` 传非今天的日期）：
+免费实时接口没有历史，`fetch_snapshot.py` 会自动跳过「仅当日」接口（全市场快照、
+行业板块实时行情），指数日线与大盘资金流只取 `<= 请求日期` 的部分；日期对不上的
+数据一律弃用并记入 `meta.missing`，**绝不拿今天的数据冒充历史日期**。缺的字段用
+`templates/manual-input.json` + `--merge` 手工补。
+
 ## 0.1 需要调接口时
 
 `docs/local-api.md` 是 29 个 API 路由的调用手册。**别假设接口都能用** —— 裸装下只有 5 个可用，

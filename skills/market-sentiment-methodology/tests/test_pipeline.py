@@ -23,13 +23,19 @@ import score  # noqa: E402
 # 桩：模拟 akshare 返回值（list[dict] 形态，走 to_records 的 list 分支）
 # ------------------------------------------------------------------
 
-def make_fake_akshare() -> types.ModuleType:
+def make_fake_akshare(today_dash: str) -> types.ModuleType:
+    """桩数据日期必须与请求日期一致（today_dash = YYYY-MM-DD）。
+
+    fetch_snapshot 现在会校验「数据实际日期 == 请求日期」，
+    拿别日期的数据冒充会被防错配逻辑弃用。
+    """
     ak = types.ModuleType("akshare")
 
     ak.stock_market_activity_legu = lambda: [
         {"item": "上涨家数", "value": 1891},
         {"item": "下跌家数", "value": 3564},
         {"item": "平盘家数", "value": 118},
+        {"item": "统计日期", "value": f"{today_dash} 15:05:00"},
     ]
 
     def spot():
@@ -64,8 +70,10 @@ def make_fake_akshare() -> types.ModuleType:
         base = 3800.0
         for i in range(80):
             close = base + i * 0.5
+            # 前 79 根用历史假日期，末根 = 请求日期（与真实接口「最新一根是今天」一致）
+            day = today_dash if i == 79 else f"2026-10-{(i % 28) + 1:02d}"
             rows.append({
-                "日期": f"2026-10-{(i % 28) + 1:02d}",
+                "日期": day,
                 "开盘": close - 2,
                 "收盘": close,
                 "最高": close + 3,
@@ -77,7 +85,7 @@ def make_fake_akshare() -> types.ModuleType:
 
     ak.index_zh_daily_em = index_daily
     ak.stock_fund_flow_market_em = lambda: [
-        {"日期": "2026-12-07", "主力净流入-净额": -1.2e10},
+        {"日期": today_dash, "主力净流入-净额": -1.2e10},
     ]
 
     ak.stock_board_industry_name_em = lambda: [
@@ -102,14 +110,17 @@ def make_fake_akshare() -> types.ModuleType:
 def test_fetch_and_score() -> None:
     import fetch_snapshot
 
-    ak = make_fake_akshare()
+    # 请求「今天」：仅当日接口（spot/sectors）才会被调用；桩数据日期与此对齐
+    today = fetch_snapshot.bj_today()
+    today_dash = f"{today[:4]}-{today[4:6]}-{today[6:]}"
+    ak = make_fake_akshare(today_dash)
     history = {
         "temps": [45, 38, 12, 30],
         "prevBoardDistribution": {"2": 12},
         "limitUpMa20": 50,
         "turnoverMa20": 19800,
     }
-    snap, missing = fetch_snapshot.build_snapshot(ak, "20261207", history)
+    snap, missing = fetch_snapshot.build_snapshot(ak, today, history)
 
     assert snap["breadth"]["advance"] == 1891, snap["breadth"]
     assert snap["breadth"]["medianChange"] is not None, "中位数涨幅应由快照算出"

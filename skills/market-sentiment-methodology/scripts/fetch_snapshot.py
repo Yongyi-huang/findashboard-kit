@@ -20,6 +20,14 @@
     python3 scripts/fetch_snapshot.py --probe              # 只检查接口可用性，不取数
     python3 scripts/fetch_snapshot.py --merge manual.json  # 用手工数据覆盖/补齐
 
+⚠️ 补历史日期（--date 非今天）时的行为：
+    - 仅当日接口（全市场个股快照、行业板块实时行情）直接跳过并记入 meta.missing，
+      绝不拿今天的数据冒充历史日期（免费实时接口没有历史）。
+    - 指数日线 / 大盘资金流序列会截断到 <= 请求日期；请求日期本身没有数据的
+      （非交易日、数据未出）同样记 missing。
+    - 涨停/跌停/炸板三池接口带日期参数，可正确回溯。
+    - 缺的字段用 templates/manual-input.json + --merge 手工补。
+
 ⚠️ 接口映射需要按你本地的 akshare 版本实测校准。akshare 的字段名和接口名会变，
    所有映射集中在下方 SOURCES 与各 fetch_* 函数里，改这一处即可。
    校准方法：先跑 --probe 看接口是否存在，再跑一次取数，对照行情软件核对数字。
@@ -32,7 +40,7 @@ import json
 import os
 import sys
 import time
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from typing import Any, Callable
 
 # 仓库根目录（本文件在 skills/market-sentiment-methodology/scripts/ 下，往上三层）
@@ -122,6 +130,22 @@ def date_str(date: str) -> str:
     return f"{date[:4]}-{date[4:6]}-{date[6:8]}"
 
 
+def bj_today() -> str:
+    """北京时间今天（YYYYMMDD）。是否「仅当日」接口可用的判断基准。"""
+    return datetime.now(timezone(timedelta(hours=8))).strftime("%Y%m%d")
+
+
+def norm_date_str(value: Any) -> str | None:
+    """把 20261228 / 2026-12-28 / 2026/12/28 统一成 YYYY-MM-DD；无法解析返回 None。"""
+    if value is None:
+        return None
+    s = str(value).strip().replace("/", "-").replace(".", "-").split(" ")[0]
+    digits = s.replace("-", "")
+    if len(digits) == 8 and digits.isdigit():
+        return f"{digits[:4]}-{digits[4:6]}-{digits[6:8]}"
+    return None
+
+
 def prev_trading_date(date: str) -> str:
     """粗略取前一自然日（跳过周末）。真实交易日历应由 history 提供。"""
     d = datetime.strptime(date, "%Y%m%d") - timedelta(days=1)
@@ -162,13 +186,28 @@ def fetch_breadth(ak: Any, date: str) -> dict | None:
         result["statTime"] = str(stat_time) if stat_time else None
     else:
         target = date_str(date)
-        row = next((r for r in rows if str(pick(r, "日期", "date", "day")) == target), rows[-1])
+        row = next(
+            (r for r in rows if norm_date_str(pick(r, "日期", "date", "day")) == target),
+            None,
+        )
+        if row is None:
+            # 没有请求日期的行就返回 None，绝不拿最后一行冒充
+            return None
         result["advance"] = as_int(pick(row, "上涨家数", "上涨"))
         result["decline"] = as_int(pick(row, "下跌家数", "下跌"))
         result["flat"] = as_int(pick(row, "平盘家数", "平盘"))
         result["statTime"] = str(pick(row, "日期", "date", "day"))
 
     if result.get("advance") is None or result.get("decline") is None:
+        return None
+
+    # 数据实际日期必须等于请求日期：该接口只有「当天」数据，
+    # 补历史日期时取到的是今天的数据，直接弃用（不冒充）。
+    stat_date = norm_date_str(result.get("statTime"))
+    if stat_date is not None and stat_date != date_str(date):
+        sys.stderr.write(
+            f"[fetch_snapshot] breadth 数据日期 {stat_date} != 请求日期 {date_str(date)}，弃用\n"
+        )
         return None
     return result
 
@@ -268,12 +307,16 @@ def fetch_pool_count(ak: Any, date: str, endpoint: str) -> int | None:
     return len(rows) if rows else 0
 
 
-def fetch_index(ak: Any, symbol: str) -> dict | None:
-    """指数日线。
+def fetch_index(ak: Any, symbol: str, date: str) -> dict | None:
+    """指数日线（按请求日期截断）。
 
     实测（akshare 1.20.70）：接口为 index_zh_daily_em(symbol, start_date, end_date)，
     symbol 形如 'sh000001'。旧版 stock_zh_index_daily 在该版本已移除。
     列名待实机确认，pick() 已覆盖东财常见中文列名与英文列名。
+
+    ⚠️ 接口按 start/end 返回区间序列，最新一根永远是「今天」的。
+    补历史日期时必须截断到 <= 请求日期，否则会用今天的数据
+    冒充请求日期的收盘价 / MA60 / 成交额。
     """
     end = datetime.now().strftime("%Y%m%d")
     start = (datetime.now() - timedelta(days=240)).strftime("%Y%m%d")
@@ -282,12 +325,32 @@ def fetch_index(ak: Any, symbol: str) -> dict | None:
     if len(rows) < 2:
         return None
 
-    closes = [as_float(pick(r, "收盘", "close")) for r in rows]
+    # 只保留 <= 请求日期的 K 线；日期解析失败的行保留（交给下方末根校验）
+    target = date_str(date)
+    kept: list[dict] = []
+    for r in rows:
+        d = norm_date_str(pick(r, "日期", "date", "day"))
+        if d is not None and d > target:
+            continue
+        kept.append(r)
+    if len(kept) < 2:
+        return None
+
+    last = kept[-1]
+    last_date = norm_date_str(pick(last, "日期", "date", "day"))
+    if last_date is not None and last_date != target:
+        # 请求日期无 K 线（非交易日 / 数据未出），不用相邻日期冒充
+        sys.stderr.write(
+            f"[fetch_snapshot] {symbol} 请求日期 {target} 无 K 线（最近一根 {last_date}），弃用\n"
+        )
+        return None
+
+    closes = [as_float(pick(r, "收盘", "close")) for r in kept]
     closes = [c for c in closes if c is not None]
     if len(closes) < 2:
         return None
 
-    last = rows[-1]
+    last = kept[-1]
     prev_close = closes[-2]
     close = closes[-1]
     change = as_float(pick(last, "涨跌幅", "change"))
@@ -311,20 +374,27 @@ def fetch_index(ak: Any, symbol: str) -> dict | None:
     }
 
 
-def fetch_market_fund_flow(ak: Any) -> dict | None:
-    """大盘主力资金净流入。
+def fetch_market_fund_flow(ak: Any, date: str) -> dict | None:
+    """大盘主力资金净流入（按请求日期截断序列）。
 
     接口一次返回多日序列，这里同时给出「当日值」与「最近 N 日历史」：
     - mainNetInflow / date 供 score.py 沿用原有口径；
     - history 供 build_report.py 生成 charts.funds 柱状图（dates/values）。
     只取当日值会丢掉序列，图表永远是空的。
+
+    ⚠️ 序列最新一根是「今天」的。补历史日期时截断到 <= 请求日期，
+    且末根日期不等于请求日期时 mainNetInflow 置 None（不冒充）。
     """
     rows = to_records(ak.stock_fund_flow_market_em())
     if not rows:
         return None
 
+    target = date_str(date)
     history: list[dict] = []
     for row in rows[-10:]:
+        row_date = norm_date_str(pick(row, "日期", "date", "day"))
+        if row_date is not None and row_date > target:
+            continue  # 请求日期之后的行不要（补历史日期时含「今天」）
         value = as_float(pick(row, "主力净流入-净额", "主力净流入", "净额"))
         if value is None:
             continue
@@ -336,9 +406,10 @@ def fetch_market_fund_flow(ak: Any) -> dict | None:
         return None
 
     latest = history[-1]
+    latest_on_target = norm_date_str(latest.get("date")) == target
     return {
-        "mainNetInflow": latest["value"],
-        "date": latest["date"],
+        "mainNetInflow": latest["value"] if latest_on_target else None,
+        "date": target if latest_on_target else str(latest.get("date")),
         "history": history,
     }
 
@@ -678,6 +749,19 @@ def build_snapshot(ak: Any, date: str, history: dict | None) -> tuple[dict, list
     #   3. 指数 —— 均线偏离与成交额
     #   4. 板块 —— 主线识别
     #   5. spot 最后 —— 一次拉全市场 5000+ 股，最易限流，且只用于补中位数涨幅与大面股
+    #
+    # 「仅当日」接口（spot / sectors 实时快照）没有历史：请求日期不是今天时
+    # 直接跳过，防止拿今天的数据冒充历史日期（2026-12-25 误产物教训）。
+    # 补历史日期只能 --merge 手工数据。
+    is_today = date == bj_today()
+    if not is_today:
+        missing.append(
+            f"spot（仅当日接口，请求日期 {date} 非今天，跳过防错配；中位数/大面股可用 --merge 手工补）"
+        )
+        missing.append(
+            f"sectors（仅当日接口，请求日期 {date} 非今天，跳过防错配；板块数据可用 --merge 手工补）"
+        )
+
     breadth = attempt("breadth", lambda: fetch_breadth(ak, date), em=False)
     limit_up = attempt("limits.limitUp", lambda: fetch_limit_up_pool(ak, date))
     limit_down = attempt("limits.limitDown", lambda: fetch_pool_count(ak, date, "stock_zt_pool_dtgc_em"))
@@ -685,16 +769,18 @@ def build_snapshot(ak: Any, date: str, history: dict | None) -> tuple[dict, list
 
     indices: list[dict] = []
     for name, symbol in INDICES:
-        data = attempt(f"indices.{name}", lambda s=symbol: fetch_index(ak, s))
+        data = attempt(f"indices.{name}", lambda s=symbol: fetch_index(ak, s, date))
         if data:
             indices.append({"name": name, "code": symbol.replace("sh", "").replace("sz", ""), **data})
 
     sector_limit_up = (limit_up or {}).get("sectorLimitUp", {})
-    sectors = attempt("sectors", lambda: fetch_sectors(ak, sector_limit_up))
-    market_flow = attempt("funds.mainNetInflow", lambda: fetch_market_fund_flow(ak))
+    sectors = (
+        attempt("sectors", lambda: fetch_sectors(ak, sector_limit_up)) if is_today else None
+    )
+    market_flow = attempt("funds.mainNetInflow", lambda: fetch_market_fund_flow(ak, date))
 
     # spot 放最后：它最易限流，前面已被限流时这里会直接跳过，不影响核心因子
-    spot = attempt("spot", lambda: fetch_spot(ak))
+    spot = attempt("spot", lambda: fetch_spot(ak)) if is_today else None
 
     warnings: list[str] = []
 
